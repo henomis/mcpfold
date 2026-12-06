@@ -20,6 +20,7 @@ func (f Func) Call(ctx context.Context, args json.RawMessage) (out json.RawMessa
 			err = fmt.Errorf("tool panicked: %v", r)
 		}
 	}()
+
 	return f(ctx, args)
 }
 
@@ -44,15 +45,19 @@ func (l Limits) WithDefaults() Limits {
 	if l.Timeout <= 0 {
 		l.Timeout = DefaultTimeout
 	}
+
 	if l.MaxToolCalls <= 0 {
 		l.MaxToolCalls = DefaultMaxToolCalls
 	}
+
 	if l.MaxOutputBytes <= 0 {
 		l.MaxOutputBytes = DefaultMaxOutputBytes
 	}
+
 	if l.MaxMemoryBytes <= 0 {
 		l.MaxMemoryBytes = DefaultMaxMemoryBytes
 	}
+
 	return l
 }
 

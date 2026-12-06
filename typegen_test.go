@@ -23,20 +23,28 @@ func TestTSType(t *testing.T) {
 		{"array no items", `{"type":"array"}`, "any[]"},
 		{"map", `{"type":"object","additionalProperties":{"type":"boolean"}}`, "Record<string, boolean>"},
 		{"empty object", `{"type":"object"}`, "Record<string, any>"},
-		{"object optional + desc + quoted key",
+		{
+			"object optional + desc + quoted key",
 			`{"type":"object","properties":{"b":{"type":"number","description":"the b"},"a-1":{"type":"string"}},"required":["b"]}`,
-			`{ "a-1"?: string; /** the b */ b: number }`},
+			`{ "a-1"?: string; /** the b */ b: number }`,
+		},
 		{"oneOf", `{"oneOf":[{"type":"string"},{"type":"number"},{"type":"string"}]}`, "string | number"},
 		{"anyOf", `{"anyOf":[{"type":"boolean"},{"type":"null"}]}`, "boolean | null"},
-		{"oneOf with shared properties",
+		{
+			"oneOf with shared properties",
 			`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"oneOf":[{"properties":{"a":{"type":"number"}}},{"properties":{"b":{"type":"boolean"}}}]}`,
-			`{ id: string } & ({ a?: number } | { b?: boolean })`},
-		{"ref",
+			`{ id: string } & ({ a?: number } | { b?: boolean })`,
+		},
+		{
+			"ref",
 			`{"type":"object","properties":{"p":{"$ref":"#/$defs/P"}},"required":["p"],"$defs":{"P":{"type":"object","properties":{"x":{"type":"number"}},"required":["x"]}}}`,
-			`{ p: { x: number } }`},
-		{"recursive ref",
+			`{ p: { x: number } }`,
+		},
+		{
+			"recursive ref",
 			`{"$ref":"#/$defs/N","$defs":{"N":{"type":"object","properties":{"next":{"$ref":"#/$defs/N"}}}}}`,
-			`{ next?: any }`},
+			`{ next?: any }`,
+		},
 		{"definitions ref", `{"$ref":"#/definitions/S","definitions":{"S":{"type":"string"}}}`, "string"},
 		{"unknown ref", `{"$ref":"#/$defs/Missing"}`, "any"},
 	}
@@ -49,6 +57,7 @@ func TestTSType(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+
 			if got := TSType(s); got != tt.want {
 				t.Errorf("got  %s\nwant %s", got, tt.want)
 			}
@@ -67,6 +76,7 @@ type declOut struct {
 
 func TestDeclarationFromGoTypes(t *testing.T) {
 	tool := NewTool("get-weather", "Get the\nweather.", func(context.Context, declIn) (declOut, error) { return declOut{}, nil })
+
 	want := "/** Get the weather. */\n\"get-weather\"(input: { /** city name */ city: string; units?: string }): { temp: number };"
 	if got := Declaration(tool); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)

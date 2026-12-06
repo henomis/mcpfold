@@ -25,10 +25,12 @@ func NewTool[In, Out any](name, description string, fn func(ctx context.Context,
 	if err != nil {
 		panic(fmt.Sprintf("NewTool %q: input: %v", name, err))
 	}
+
 	out, err := jsonschema.For[Out](nil)
 	if err != nil {
 		panic(fmt.Sprintf("NewTool %q: output: %v", name, err))
 	}
+
 	return Tool{
 		Name:         name,
 		Description:  description,
@@ -37,10 +39,12 @@ func NewTool[In, Out any](name, description string, fn func(ctx context.Context,
 		Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 			var input In
 			if len(raw) > 0 {
-				if err := json.Unmarshal(raw, &input); err != nil {
-					return nil, fmt.Errorf("invalid input: %w", err)
+				// Its own variable: assigning NewTool's err from concurrent calls would race.
+				if decodeErr := json.Unmarshal(raw, &input); decodeErr != nil {
+					return nil, fmt.Errorf("invalid input: %w", decodeErr)
 				}
 			}
+
 			return fn(ctx, input)
 		},
 	}

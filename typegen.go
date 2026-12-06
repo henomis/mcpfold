@@ -18,7 +18,9 @@ func Declaration(t Tool) string {
 	if t.Description != "" {
 		b.WriteString("/** " + oneLine(t.Description) + " */\n")
 	}
+
 	b.WriteString(propName(t.Name) + "(input: " + TSType(t.InputSchema) + "): " + TSType(t.OutputSchema) + ";")
+
 	return b.String()
 }
 
@@ -26,18 +28,32 @@ func Declaration(t Tool) string {
 // Local $refs (#/$defs/X, #/definitions/X) are inlined; a recursive ref becomes any.
 func TSType(s *jsonschema.Schema) string {
 	if s == nil {
-		return "any"
+		return tsAny
 	}
+
 	defs := map[string]*jsonschema.Schema{}
 	for k, v := range s.Definitions {
 		defs["#/definitions/"+k] = v
 	}
+
 	for k, v := range s.Defs {
 		defs["#/$defs/"+k] = v
 	}
+
 	g := gen{defs: defs, seen: map[string]bool{}}
+
 	return g.ts(s)
 }
+
+// JSON Schema type names and TypeScript types used more than once.
+const (
+	tsAny       = "any"
+	typeString  = "string"
+	typeNumber  = "number"
+	typeNull    = "null"
+	typeInteger = "integer"
+	typeArray   = "array"
+)
 
 type gen struct {
 	defs map[string]*jsonschema.Schema
@@ -46,27 +62,34 @@ type gen struct {
 
 func (g gen) ts(s *jsonschema.Schema) string {
 	if s == nil {
-		return "any"
+		return tsAny
 	}
+
 	if s.Ref != "" {
 		d, ok := g.defs[s.Ref]
 		if !ok || g.seen[s.Ref] {
-			return "any"
+			return tsAny
 		}
+
 		g.seen[s.Ref] = true
 		defer delete(g.seen, s.Ref)
+
 		return g.ts(d)
 	}
+
 	if s.Const != nil {
 		return literal(*s.Const)
 	}
+
 	if len(s.Enum) > 0 {
 		parts := make([]string, len(s.Enum))
 		for i, v := range s.Enum {
 			parts[i] = literal(v)
 		}
+
 		return strings.Join(parts, " | ")
 	}
+
 	if alts := slices.Concat(s.OneOf, s.AnyOf); len(alts) > 0 {
 		u := g.union(alts)
 		if len(s.Properties) == 0 {
@@ -76,22 +99,28 @@ func (g gen) ts(s *jsonschema.Schema) string {
 		if strings.Contains(u, " | ") {
 			u = "(" + u + ")"
 		}
+
 		return g.object(s) + " & " + u
 	}
+
 	if len(s.Types) > 0 {
 		parts := make([]string, len(s.Types))
 		for i, t := range s.Types {
 			parts[i] = g.typ(t, s)
 		}
+
 		return strings.Join(slices.Compact(parts), " | ")
 	}
+
 	if s.Type != "" {
 		return g.typ(s.Type, s)
 	}
+
 	if s.Properties != nil {
 		return g.typ("object", s)
 	}
-	return "any"
+
+	return tsAny
 }
 
 func (g gen) union(alts []*jsonschema.Schema) string {
@@ -101,62 +130,74 @@ func (g gen) union(alts []*jsonschema.Schema) string {
 			parts = append(parts, t)
 		}
 	}
+
 	return strings.Join(parts, " | ")
 }
 
 func (g gen) typ(t string, s *jsonschema.Schema) string {
 	switch t {
-	case "string", "boolean", "null":
+	case typeString, "boolean", typeNull:
 		return t
-	case "integer", "number":
-		return "number"
-	case "array":
-		if s.Items == nil {
-			return "any[]"
+	case typeInteger, typeNumber:
+		return typeNumber
+	case typeArray:
+		e := tsAny
+		if s.Items != nil {
+			e = g.ts(s.Items)
 		}
-		e := g.ts(s.Items)
+
 		if strings.Contains(e, " | ") {
 			e = "(" + e + ")"
 		}
+
 		return e + "[]"
 	case "object":
 		return g.object(s)
 	}
-	return "any"
+
+	return tsAny
 }
 
 func (g gen) object(s *jsonschema.Schema) string {
 	if len(s.Properties) == 0 {
+		v := tsAny
 		if s.AdditionalProperties != nil {
-			return "Record<string, " + g.ts(s.AdditionalProperties) + ">"
+			v = g.ts(s.AdditionalProperties)
 		}
-		return "Record<string, any>"
+
+		return "Record<string, " + v + ">"
 	}
 	// PropertyOrder first (set by jsonschema.For), then the rest sorted.
 	keys := slices.Clone(s.PropertyOrder)
 	keys = slices.DeleteFunc(keys, func(k string) bool { return s.Properties[k] == nil })
 	rest := []string{}
+
 	for k := range s.Properties {
 		if !slices.Contains(keys, k) {
 			rest = append(rest, k)
 		}
 	}
+
 	slices.Sort(rest)
 	keys = append(keys, rest...)
 
 	fields := make([]string, len(keys))
 	for i, k := range keys {
 		p := s.Properties[k]
+
 		f := ""
 		if p.Description != "" {
 			f = "/** " + oneLine(p.Description) + " */ "
 		}
+
 		f += propName(k)
 		if !slices.Contains(s.Required, k) {
 			f += "?"
 		}
+
 		fields[i] = f + ": " + g.ts(p)
 	}
+
 	return "{ " + strings.Join(fields, "; ") + " }"
 }
 
@@ -166,15 +207,16 @@ func propName(k string) string {
 	if identRe.MatchString(k) {
 		return k
 	}
-	b, _ := json.Marshal(k)
-	return string(b)
+
+	return literal(k)
 }
 
 func literal(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
-		return "any"
+		return tsAny
 	}
+
 	return string(b)
 }
 

@@ -17,30 +17,39 @@ func search(tools []Tool, query string) []Tool {
 	if len(terms) == 0 {
 		return tools
 	}
+
 	type hit struct {
 		t     Tool
 		score int
 	}
+
 	var hits []hit
+
 	for _, t := range tools {
 		name, desc := strings.ToLower(t.Name), strings.ToLower(t.Description)
 		score := 0
+
 		for _, q := range terms {
 			if strings.Contains(name, q) {
 				score += 2
 			}
+
 			if strings.Contains(desc, q) {
 				score++
 			}
 		}
+
 		if score > 0 {
 			hits = append(hits, hit{t, score})
 		}
 	}
+
 	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+
 	out := make([]Tool, 0, len(hits))
 	for _, h := range hits {
 		out = append(out, h.t)
 	}
+
 	return out
 }

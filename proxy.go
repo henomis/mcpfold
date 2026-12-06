@@ -11,6 +11,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+// jsonNull is the JSON encoding of null.
+const jsonNull = "null"
+
 // AddUpstream registers every tool of an upstream MCP server, reached through cs,
 // as prefix+name. Calls are forwarded to cs. The caller owns cs and closes it.
 //
@@ -18,18 +21,22 @@ import (
 // call AddUpstream again to refresh.
 func (s *Server) AddUpstream(ctx context.Context, cs *mcp.ClientSession, prefix string) error {
 	var tools []Tool
-	for t, err := range cs.Tools(ctx, nil) {
-		if err != nil {
-			return fmt.Errorf("list upstream tools: %w", err)
+
+	for t, listErr := range cs.Tools(ctx, nil) {
+		if listErr != nil {
+			return fmt.Errorf("list upstream tools: %w", listErr)
 		}
+
 		in, err := toSchema(t.InputSchema)
 		if err != nil {
 			return fmt.Errorf("upstream tool %q: input schema: %w", t.Name, err)
 		}
+
 		out, err := toSchema(t.OutputSchema)
 		if err != nil {
 			return fmt.Errorf("upstream tool %q: output schema: %w", t.Name, err)
 		}
+
 		name := t.Name
 		tools = append(tools, Tool{
 			Name:         prefix + name,
@@ -41,37 +48,47 @@ func (s *Server) AddUpstream(ctx context.Context, cs *mcp.ClientSession, prefix 
 			},
 		})
 	}
+
 	s.Add(tools...)
+
 	upName := ""
 	if r := cs.InitializeResult(); r != nil && r.ServerInfo != nil {
 		upName = r.ServerInfo.Name
 	}
+
 	s.log.InfoContext(ctx, "upstream added", "upstream", upName, "prefix", prefix, "tools", len(tools))
+
 	return nil
 }
 
 func forward(ctx context.Context, cs *mcp.ClientSession, name string, args json.RawMessage) (any, error) {
-	if len(args) == 0 || string(args) == "null" {
+	if len(args) == 0 || string(args) == jsonNull {
 		args = json.RawMessage("{}")
 	}
+
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: only text and structured content are kept; images, audio and resources are dropped, keep them when a user needs them.
+	// shortcut: only text and structured content are kept; images, audio and resources are dropped,
+	// keep them when a user needs them.
 	var texts []string
+
 	for _, c := range res.Content {
 		if t, ok := c.(*mcp.TextContent); ok {
 			texts = append(texts, t.Text)
 		}
 	}
+
 	text := strings.Join(texts, "\n")
 	if res.IsError {
 		if text == "" {
 			text = "upstream tool failed"
 		}
+
 		return nil, errors.New(text)
 	}
+
 	if res.StructuredContent != nil {
 		return res.StructuredContent, nil
 	}
@@ -79,6 +96,7 @@ func forward(ctx context.Context, cs *mcp.ClientSession, name string, args json.
 	if len(texts) == 1 && json.Valid([]byte(text)) {
 		return json.RawMessage(text), nil
 	}
+
 	return text, nil
 }
 
@@ -87,13 +105,16 @@ func toSchema(v any) (*jsonschema.Schema, error) {
 	if v == nil {
 		return nil, nil
 	}
+
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
+
 	s := new(jsonschema.Schema)
-	if err := json.Unmarshal(b, s); err != nil {
+	if err = json.Unmarshal(b, s); err != nil {
 		return nil, err
 	}
+
 	return s, nil
 }

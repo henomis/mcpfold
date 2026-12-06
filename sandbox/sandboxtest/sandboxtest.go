@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,14 +23,36 @@ var bindings = map[string]sandbox.Func{
 	"panic": func(context.Context, json.RawMessage) (json.RawMessage, error) { panic("oops") },
 }
 
-// Run checks sb against the rules in plan.md: results, logs, tool errors,
-// every limit, cancellation, and no host access.
+// Limits small enough for the limit tests to hit them fast.
+const (
+	shortTimeout = 100 * time.Millisecond
+	cancelAfter  = 50 * time.Millisecond
+	fewToolCalls = 3
+	fewBytes     = 100
+)
+
+// hostNames are globals of a host runtime that a script must not see.
+var hostNames = []string{"require", "process", "std", "os"}
+
+// runFunc runs code in the sandbox under test with the test bindings.
+type runFunc func(t *testing.T, code string, l sandbox.Limits) (sandbox.Result, error)
+
+// Run checks sb: results, logs, tool errors, every limit, cancellation,
+// and no host access.
 func Run(t *testing.T, sb sandbox.Sandbox) {
 	run := func(t *testing.T, code string, l sandbox.Limits) (sandbox.Result, error) {
 		t.Helper()
 		return sb.Run(context.Background(), code, bindings, l)
 	}
 
+	testResults(t, run)
+	testErrors(t, run)
+	testLimits(t, run)
+	testCancel(t, sb)
+	testIsolation(t, run)
+}
+
+func testResults(t *testing.T, run runFunc) {
 	t.Run("return logs and tools", func(t *testing.T) {
 		res, err := run(t, `
 			const r = tools.echo({n: 2, s: "héllo ✓"});
@@ -38,9 +61,11 @@ func Run(t *testing.T, sb sandbox.Sandbox) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		if string(res.Value) != `{"double":4,"s":"héllo ✓"}` {
 			t.Errorf("value = %s", res.Value)
 		}
+
 		if len(res.Logs) != 1 || res.Logs[0] != `got {"n":2,"s":"héllo ✓"}` {
 			t.Errorf("logs = %q", res.Logs)
 		}
@@ -58,7 +83,9 @@ func Run(t *testing.T, sb sandbox.Sandbox) {
 		if err != nil || string(res.Value) != "2" {
 			t.Errorf("value = %s, err = %v", res.Value, err)
 		}
-		if _, err := run(t, `return (async () => { throw new Error("late") })()`, sandbox.Limits{}); err == nil || !strings.Contains(err.Error(), "late") {
+
+		_, err = run(t, `return (async () => { throw new Error("late") })()`, sandbox.Limits{})
+		if err == nil || !strings.Contains(err.Error(), "late") {
 			t.Errorf("rejected promise: err = %v", err)
 		}
 	})
@@ -69,12 +96,15 @@ func Run(t *testing.T, sb sandbox.Sandbox) {
 			t.Errorf("value = %s, err = %v", res.Value, err)
 		}
 	})
+}
 
+func testErrors(t *testing.T, run runFunc) {
 	t.Run("tool error is catchable", func(t *testing.T) {
 		res, err := run(t, `try { tools.fail({}) } catch (e) { return e.message }`, sandbox.Limits{})
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		if !strings.Contains(string(res.Value), "tools.fail: boom") {
 			t.Errorf("value = %s", res.Value)
 		}
@@ -92,6 +122,7 @@ func Run(t *testing.T, sb sandbox.Sandbox) {
 		if err == nil || !strings.Contains(err.Error(), "nope") {
 			t.Errorf("err = %v", err)
 		}
+
 		if len(res.Logs) != 1 {
 			t.Errorf("logs = %q", res.Logs)
 		}
@@ -103,16 +134,37 @@ func Run(t *testing.T, sb sandbox.Sandbox) {
 		}
 	})
 
+	t.Run("deep recursion is an error, not a crash", func(t *testing.T) {
+		if _, err := run(t, `function f(){ return f() } f()`, sandbox.Limits{}); err == nil {
+			t.Fatal("want error")
+		}
+
+		if _, err := run(t, `return 1`, sandbox.Limits{}); err != nil {
+			t.Fatalf("next run broken: %v", err)
+		}
+	})
+}
+
+func testLimits(t *testing.T, run runFunc) {
 	limits := []struct {
 		name, code string
 		limits     sandbox.Limits
 	}{
-		{"timeout loop", `while(true){}`, sandbox.Limits{Timeout: 100 * time.Millisecond}},
-		{"timeout catch cannot swallow", `while(true){ try { for(;;){} } catch(e) {} }`, sandbox.Limits{Timeout: 100 * time.Millisecond}},
-		{"timeout in tool", `tools.wait({})`, sandbox.Limits{Timeout: 100 * time.Millisecond}},
-		{"tool calls", `for (let i=0;i<10;i++) { try { tools.echo(i) } catch(e) {} }`, sandbox.Limits{MaxToolCalls: 3}},
-		{"log bytes", `for(;;) { try { console.log("xxxxxxxxxx") } catch(e) {} }`, sandbox.Limits{MaxOutputBytes: 100}},
-		{"value bytes", `return "x".repeat(1000)`, sandbox.Limits{MaxOutputBytes: 100}},
+		{"timeout loop", `while(true){}`, sandbox.Limits{Timeout: shortTimeout}},
+		{
+			"timeout catch cannot swallow", `while(true){ try { for(;;){} } catch(e) {} }`,
+			sandbox.Limits{Timeout: shortTimeout},
+		},
+		{"timeout in tool", `tools.wait({})`, sandbox.Limits{Timeout: shortTimeout}},
+		{
+			"tool calls", `for (let i=0;i<10;i++) { try { tools.echo(i) } catch(e) {} }`,
+			sandbox.Limits{MaxToolCalls: fewToolCalls},
+		},
+		{
+			"log bytes", `for(;;) { try { console.log("xxxxxxxxxx") } catch(e) {} }`,
+			sandbox.Limits{MaxOutputBytes: fewBytes},
+		},
+		{"value bytes", `return "x".repeat(1000)`, sandbox.Limits{MaxOutputBytes: fewBytes}},
 	}
 	for _, tt := range limits {
 		t.Run("limit "+tt.name, func(t *testing.T) {
@@ -122,43 +174,42 @@ func Run(t *testing.T, sb sandbox.Sandbox) {
 			}
 		})
 	}
+}
 
+func testCancel(t *testing.T, sb sandbox.Sandbox) {
 	t.Run("cancel", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
-		go func() { time.Sleep(50 * time.Millisecond); cancel() }()
+
+		go func() { time.Sleep(cancelAfter); cancel() }()
+
 		_, err := sb.Run(ctx, `while(true){}`, nil, sandbox.Limits{})
 		if !errors.Is(err, context.Canceled) {
 			t.Errorf("err = %v", err)
 		}
 	})
+}
 
-	t.Run("deep recursion is an error, not a crash", func(t *testing.T) {
-		if _, err := run(t, `function f(){ return f() } f()`, sandbox.Limits{}); err == nil {
-			t.Fatal("want error")
-		}
-		if _, err := run(t, `return 1`, sandbox.Limits{}); err != nil {
-			t.Fatalf("next run broken: %v", err)
-		}
-	})
-
+func testIsolation(t *testing.T, run runFunc) {
 	t.Run("no host access", func(t *testing.T) {
-		for _, name := range []string{
-			"require", "process", "fetch", "XMLHttpRequest", "setTimeout", "setInterval",
-			"Deno", "Bun", "module", "__dirname", "std", "os", "print",
-		} {
+		for _, name := range slices.Concat(hostNames, []string{
+			"fetch", "XMLHttpRequest", "setTimeout", "setInterval", "Deno", "Bun", "module", "__dirname", "print",
+		}) {
 			res, err := run(t, "return typeof "+name, sandbox.Limits{})
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if string(res.Value) != `"undefined"` {
 				t.Errorf("typeof %s = %s", name, res.Value)
 			}
 		}
+
 		res, err := run(t, `return Object.getOwnPropertyNames(tools.echo.constructor("return this")())`, sandbox.Limits{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, bad := range []string{"require", "process", "std", "os", "exec", "__mcpfold_call"} {
+
+		for _, bad := range slices.Concat(hostNames, []string{"exec", "__mcpfold_call"}) {
 			if strings.Contains(string(res.Value), `"`+bad+`"`) {
 				t.Errorf("global exposes %s: %s", bad, res.Value)
 			}

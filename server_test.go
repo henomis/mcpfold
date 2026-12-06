@@ -26,41 +26,52 @@ type addIn struct {
 
 func connect(t *testing.T, sb sandbox.Sandbox) *mcp.ClientSession {
 	t.Helper()
+
 	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, sb)
 	s.Add(
 		mcpfold.NewTool("add", "Add two numbers.", func(_ context.Context, in addIn) (float64, error) { return in.A + in.B, nil }),
 		mcpfold.NewTool("weather", "Weather for a city.", func(_ context.Context, in struct {
 			City string `json:"city"`
-		}) (string, error) {
+		},
+		) (string, error) {
 			return "sunny in " + in.City, nil
 		}),
 	)
+
 	return connectServer(t, s)
 }
 
 func connectServer(t *testing.T, s *mcpfold.Server) *mcp.ClientSession {
 	t.Helper()
+
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
+
 	ss, err := s.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = ss.Close() })
+
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "0"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = cs.Close() })
+
 	return cs
 }
 
 func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any) (string, bool) {
 	t.Helper()
+
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	return res.Content[0].(*mcp.TextContent).Text, res.IsError
 }
 
@@ -77,11 +88,13 @@ func testServerEndToEnd(t *testing.T, sb sandbox.Sandbox) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if len(list.Tools) != 2 {
 		t.Fatalf("want only search and execute, got %d tools", len(list.Tools))
 	}
 
 	out, _ := call(t, cs, "search", map[string]any{"query": "weather"})
+
 	want := "declare const tools: {\n  /** Weather for a city. */\n  weather(input: { city: string }): string;\n};"
 	if out != want {
 		t.Errorf("search:\n%s\nwant\n%s", out, want)
@@ -106,7 +119,9 @@ func TestSearchEmptyQuerySaysMore(t *testing.T) {
 	for i := range 12 {
 		s.Add(mcpfold.NewTool(fmt.Sprintf("t%d", i), "", func(context.Context, struct{}) (int, error) { return i, nil }))
 	}
+
 	cs := connectServer(t, s)
+
 	out, _ := call(t, cs, "search", map[string]any{"query": ""})
 	if !strings.HasSuffix(out, "\n// 2 more matching tools: use detail \"names\" to list them all.") {
 		t.Errorf("search: %s", out)
@@ -121,6 +136,7 @@ func TestSearchEmptyQuerySaysMore(t *testing.T) {
 	if out, _ = call(t, cs, "search", map[string]any{"query": "t"}); !strings.HasSuffix(out, "\n// 2 more matching tools: use detail \"names\" to list them all.") {
 		t.Errorf("search keyword: %s", out)
 	}
+
 	if out, _ = call(t, cs, "search", map[string]any{"query": "t", "detail": "names"}); strings.Count(out, "\n") != 11 || !strings.HasSuffix(out, "\nt11") {
 		t.Errorf("search keyword names: %s", out)
 	}
@@ -142,6 +158,7 @@ func TestSearchNamesSummary(t *testing.T) {
 		mcpfold.NewTool("f_lower", "Rome vs. Lima climate. status: soc and more.", noop),
 	)
 	out, _ := call(t, connectServer(t, s), "search", map[string]any{"query": "", "detail": "names"})
+
 	want := "a_line: Current weather.\nb_sentence: Current weather.\nc_long: " + strings.Repeat("é", 99) + "…\nd_exact: " + strings.Repeat("a", 100) +
 		"\ne_abbrev: Weather, e.g. rain or wind.\nf_lower: Rome vs. Lima climate."
 	if out != want {
@@ -159,21 +176,25 @@ func TestWithServerOptions(t *testing.T) {
 
 func TestLogging(t *testing.T) {
 	var buf bytes.Buffer
+
 	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{
 		Level: slog.LevelDebug,
 		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 			if a.Key == slog.TimeKey || a.Key == "duration" {
 				return slog.Attr{} // not deterministic
 			}
+
 			return a
 		},
 	}))
+
 	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New(),
 		mcpfold.WithServerOptions(&mcp.ServerOptions{Logger: logger}),
 		mcpfold.WithLimits(sandbox.Limits{MaxToolCalls: 1}))
 	if err := s.AddUpstream(context.Background(), upstream(t), "up_"); err != nil {
 		t.Fatal(err)
 	}
+
 	cs := connectServer(t, s)
 	call(t, cs, "search", map[string]any{"query": "weather"})
 	call(t, cs, "execute", map[string]any{"code": `return tools["up_get-weather"]({city: "Rome"})`})

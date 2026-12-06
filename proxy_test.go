@@ -20,12 +20,14 @@ type weatherOut struct {
 // upstream starts a plain MCP server with three tools and returns a client session to it.
 func upstream(t *testing.T) *mcp.ClientSession {
 	t.Helper()
+
 	ctx := context.Background()
 	up := mcp.NewServer(&mcp.Implementation{Name: "up", Version: "0"}, nil)
 	mcp.AddTool(up, &mcp.Tool{Name: "get-weather", Description: "Weather for a city."},
 		func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 			City string `json:"city"`
-		}) (*mcp.CallToolResult, weatherOut, error) {
+		},
+		) (*mcp.CallToolResult, weatherOut, error) {
 			return nil, weatherOut{in.City, 21}, nil
 		})
 	mcp.AddTool(up, &mcp.Tool{Name: "fail", Description: "Always fails."},
@@ -38,16 +40,21 @@ func upstream(t *testing.T) *mcp.ClientSession {
 		})
 
 	st, ct := mcp.NewInMemoryTransports()
+
 	ss, err := up.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = ss.Close() })
+
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "proxy", Version: "0"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = cs.Close() })
+
 	return cs
 }
 
@@ -59,13 +66,16 @@ func TestProxy(t *testing.T) {
 
 func testProxy(t *testing.T, sb sandbox.Sandbox) {
 	ctx := context.Background()
+
 	s := mcpfold.New(&mcp.Implementation{Name: "p", Version: "0"}, sb)
 	if err := s.AddUpstream(ctx, upstream(t), "up_"); err != nil {
 		t.Fatal(err)
 	}
+
 	cs := connectServer(t, s)
 
 	out, _ := call(t, cs, "search", map[string]any{"query": "weather"})
+
 	want := "declare const tools: {\n  /** Weather for a city. */\n  \"up_get-weather\"(input: { city: string }): { city: string; tempC: number };\n};"
 	if out != want {
 		t.Errorf("search:\n%s\nwant\n%s", out, want)

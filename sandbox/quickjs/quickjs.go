@@ -61,8 +61,11 @@ const prelude = `(() => {
 })();`
 
 // Run executes code as the body of a function: `return` gives the result.
-func (*Sandbox) Run(ctx context.Context, code string, bindings map[string]sandbox.Func, limits sandbox.Limits) (res sandbox.Result, err error) {
+func (*Sandbox) Run(
+	ctx context.Context, code string, bindings map[string]sandbox.Func, limits sandbox.Limits,
+) (res sandbox.Result, err error) {
 	limits = limits.WithDefaults()
+
 	ctx, cancelTimeout := context.WithTimeoutCause(ctx, limits.Timeout,
 		fmt.Errorf("%w: script stopped after %s", sandbox.ErrLimit, limits.Timeout))
 	defer cancelTimeout()
@@ -76,15 +79,8 @@ func (*Sandbox) Run(ctx context.Context, code string, bindings map[string]sandbo
 	}
 	defer removeDir(dir)
 
-	mem := &cappedMemory{limit: uint64(limits.MaxMemoryBytes)}
-	wasmCtx := experimental.WithMemoryAllocator(ctx, experimental.MemoryAllocatorFunc(
-		func(cp, _ uint64) experimental.LinearMemory {
-			mem.buf = make([]byte, 0, cp)
-			return mem
-		}))
-	// qjs:os sleep and timers reach WASI poll_oneoff, whose sleep ignores the context.
-	// A dynamic import still loads qjs:os, so abort the call itself.
-	wasmCtx = experimental.WithFunctionListenerFactory(wasmCtx, noSleep{})
+	mem := &cappedMemory{limit: uint64(limits.MaxMemoryBytes)} //nolint:gosec // G115: WithDefaults made it positive
+	wasmCtx := wasmContext(ctx, mem)
 
 	// qjs panics instead of returning errors once its module is closed, and
 	// sometimes when out of memory. Report the real reason when we know it.
@@ -92,98 +88,64 @@ func (*Sandbox) Run(ctx context.Context, code string, bindings map[string]sandbo
 		if r := recover(); r != nil {
 			err = fmt.Errorf("script crashed (often: recursion too deep): %s", firstLine(fmt.Sprint(r)))
 		}
-		if err != nil {
-			// wazero wraps the listener's panic, so match on the text.
-			if strings.Contains(err.Error(), errNoSleep.Error()) {
-				err = errNoSleep
-			} else if cause := context.Cause(ctx); cause != nil {
-				err = cause
-			} else if mem.refused || strings.Contains(err.Error(), "out of memory") {
-				err = fmt.Errorf("%w: script used more than %d bytes of memory", sandbox.ErrLimit, limits.MaxMemoryBytes)
-			}
-		}
+
+		err = explain(ctx, err, mem, limits.MaxMemoryBytes)
 	}()
 
-	newMu.Lock()
-	rt, err := qjs.New(qjs.Option{
-		CWD:                dir,
-		Context:            wasmCtx,
-		CloseOnContextDone: true,
-		MemoryLimit:        limits.MaxMemoryBytes,
-		Stdout:             io.Discard,
-		Stderr:             io.Discard,
-	})
-	newMu.Unlock()
+	rt, err := newRuntime(wasmCtx, dir, limits.MaxMemoryBytes)
 	if err != nil {
 		return res, fmt.Errorf("start quickjs: %w", err)
 	}
+
 	defer func() {
 		defer func() { _ = recover() }() // Close panics too if the module was closed
+
 		rt.Close()
 	}()
+
 	jsCtx := rt.Context()
 
 	outBytes, calls := 0, 0
+
 	jsCtx.SetFunc("__mcpfold_log", func(t *qjs.This) (*qjs.Value, error) {
 		line := t.Args()[0].String()
+
 		outBytes += len(line)
 		if outBytes > limits.MaxOutputBytes {
 			stop(fmt.Errorf("%w: output over %d bytes", sandbox.ErrLimit, limits.MaxOutputBytes))
 		} else {
 			res.Logs = append(res.Logs, line)
 		}
+
 		return t.Context().NewUndefined(), nil
 	})
-	jsCtx.SetFunc("__mcpfold_call", func(t *qjs.This) (*qjs.Value, error) {
-		args := t.Args()
-		name := args[0].String()
-		reply := func(v any) (*qjs.Value, error) {
-			b, _ := json.Marshal(v)
-			return t.Context().NewString(string(b)), nil
-		}
-		fail := func(err error) (*qjs.Value, error) {
-			return reply(map[string]string{"error": fmt.Sprintf("tools.%s: %v", name, err)})
-		}
+	jsCtx.SetFunc("__mcpfold_call", toolCall(ctx, bindings, func() error {
 		calls++
 		if calls > limits.MaxToolCalls {
-			err := fmt.Errorf("%w: more than %d tool calls", sandbox.ErrLimit, limits.MaxToolCalls)
-			stop(err)
-			return fail(err)
-		}
-		f, ok := bindings[name]
-		if !ok {
-			return fail(errors.New("no such tool"))
-		}
-		in := json.RawMessage(args[1].String())
-		if !json.Valid(in) {
-			return fail(errors.New("arguments are not JSON"))
-		}
-		out, err := f.Call(ctx, in)
-		if err != nil {
-			return fail(err)
-		}
-		if len(out) == 0 {
-			return reply(map[string]any{})
-		}
-		if !json.Valid(out) {
-			return fail(errors.New("result is not JSON"))
-		}
-		return reply(map[string]json.RawMessage{"ok": out})
-	})
+			limitErr := fmt.Errorf("%w: more than %d tool calls", sandbox.ErrLimit, limits.MaxToolCalls)
+			stop(limitErr)
 
-	namesJSON, _ := json.Marshal(append([]string{}, slices.Sorted(maps.Keys(bindings))...))
-	p, err := jsCtx.Eval("prelude.js", qjs.Code(strings.Replace(prelude, "NAMES", string(namesJSON), 1)))
+			return limitErr
+		}
+
+		return nil
+	}))
+
+	p, err := jsCtx.Eval("prelude.js", qjs.Code(preludeCode(bindings)))
 	if err != nil {
 		return res, fmt.Errorf("quickjs prelude: %w", err)
 	}
+
 	p.Free()
 
 	// Eval waits for a returned Promise, so `return (async () => ...)()` works too.
-	v, err := jsCtx.Eval("script.js", qjs.Code("Promise.resolve((function(){\n"+code+"\n})()).then(v => JSON.stringify(v))"))
+	v, err := jsCtx.Eval("script.js",
+		qjs.Code("Promise.resolve((function(){\n"+code+"\n})()).then(v => JSON.stringify(v))"))
 	if err != nil {
 		return res, err
 	}
 	defer v.Free()
+
 	if !v.IsUndefined() {
 		res.Value = json.RawMessage(v.String())
 		// The script can replace JSON.stringify, so check what it produced.
@@ -191,12 +153,121 @@ func (*Sandbox) Run(ctx context.Context, code string, bindings map[string]sandbo
 			res.Value = nil
 			return res, errors.New("script result is not JSON (was JSON.stringify replaced?)")
 		}
+
 		if outBytes+len(res.Value) > limits.MaxOutputBytes {
 			res.Value = nil
 			return res, fmt.Errorf("%w: return value over %d bytes", sandbox.ErrLimit, limits.MaxOutputBytes)
 		}
 	}
+
 	return res, nil
+}
+
+// newRuntime starts a QuickJS runtime in wasmCtx, with dir as its only filesystem.
+func newRuntime(wasmCtx context.Context, dir string, maxMemory int) (*qjs.Runtime, error) {
+	newMu.Lock()
+	defer newMu.Unlock()
+
+	return qjs.New(qjs.Option{
+		CWD:                dir,
+		Context:            wasmCtx,
+		CloseOnContextDone: true,
+		MemoryLimit:        maxMemory,
+		Stdout:             io.Discard,
+		Stderr:             io.Discard,
+	})
+}
+
+// wasmContext returns ctx with the wasm settings of a run: linear memory backed by mem,
+// and every sleep aborted.
+func wasmContext(ctx context.Context, mem *cappedMemory) context.Context {
+	ctx = experimental.WithMemoryAllocator(ctx, experimental.MemoryAllocatorFunc(
+		func(cp, _ uint64) experimental.LinearMemory {
+			mem.buf = make([]byte, 0, cp)
+			return mem
+		}))
+	// qjs:os sleep and timers reach WASI poll_oneoff, whose sleep ignores the context.
+	// A dynamic import still loads qjs:os, so abort the call itself.
+	return experimental.WithFunctionListenerFactory(ctx, noSleep{})
+}
+
+// preludeCode returns the prelude with the sorted names of the bindings in place of NAMES.
+func preludeCode(bindings map[string]sandbox.Func) string {
+	names, err := json.Marshal(append([]string{}, slices.Sorted(maps.Keys(bindings))...))
+	if err != nil { // cannot happen: a []string always encodes
+		names = []byte("[]")
+	}
+
+	return strings.Replace(prelude, "NAMES", string(names), 1)
+}
+
+// explain replaces err with the real reason a run failed, when it is known.
+func explain(ctx context.Context, err error, mem *cappedMemory, maxMemory int) error {
+	switch {
+	case err == nil:
+		return nil
+	// wazero wraps the listener's panic, so match on the text.
+	case strings.Contains(err.Error(), errNoSleep.Error()):
+		return errNoSleep
+	case context.Cause(ctx) != nil:
+		return context.Cause(ctx)
+	case mem.refused || strings.Contains(err.Error(), "out of memory"):
+		return fmt.Errorf("%w: script used more than %d bytes of memory", sandbox.ErrLimit, maxMemory)
+	default:
+		return err
+	}
+}
+
+// toolCall returns __mcpfold_call(name, argsJSON), which runs a binding and answers
+// {"ok": result}, {} for no result, or {"error": message}. It calls count first:
+// an error from count fails the call.
+func toolCall(
+	ctx context.Context, bindings map[string]sandbox.Func, count func() error,
+) func(*qjs.This) (*qjs.Value, error) {
+	return func(t *qjs.This) (*qjs.Value, error) {
+		args := t.Args()
+		name := args[0].String()
+		reply := func(v any) *qjs.Value {
+			b, err := json.Marshal(v)
+			if err != nil { // cannot happen: every reply is built from valid JSON
+				b = []byte(`{"error":"tools: reply is not JSON"}`)
+			}
+
+			return t.Context().NewString(string(b))
+		}
+		fail := func(err error) *qjs.Value {
+			return reply(map[string]string{"error": fmt.Sprintf("tools.%s: %v", name, err)})
+		}
+
+		if err := count(); err != nil {
+			return fail(err), nil
+		}
+
+		f, ok := bindings[name]
+		if !ok {
+			return fail(errors.New("no such tool")), nil
+		}
+
+		in := json.RawMessage(args[1].String())
+		if !json.Valid(in) {
+			return fail(errors.New("arguments are not JSON")), nil
+		}
+
+		out, err := f.Call(ctx, in)
+		if err != nil {
+			return fail(err), nil
+		}
+
+		if len(out) == 0 {
+			return reply(map[string]any{}), nil
+		}
+
+		if !json.Valid(out) {
+			return fail(errors.New("result is not JSON")), nil
+		}
+
+		return reply(map[string]json.RawMessage{"ok": out}), nil
+	}
 }
 
 // emptyDir makes the read-only, empty directory qjs mounts as the guest's "/".
@@ -206,21 +277,27 @@ func emptyDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.Chmod(dir, 0o500); err != nil {
+
+	// A directory needs its execute bit to be opened: 0500 is the least that works.
+	if err = os.Chmod(dir, 0o500); err != nil { //nolint:gosec // G302: read-only directory, see above
 		removeDir(dir)
 		return "", err
 	}
+
 	return dir, nil
 }
 
 func removeDir(dir string) {
-	_ = os.Chmod(dir, 0o700)
+	_ = os.Chmod(dir, 0o700) //nolint:gosec // G302: owner-only, writable again so RemoveAll can empty it
 	_ = os.RemoveAll(dir)
 }
 
 // cappedMemory backs wasm linear memory and refuses to grow past limit, so
 // malloc fails inside QuickJS and the script gets "out of memory".
 // QuickJS's own MemoryLimit is not enough: some allocations bypass its accounting.
+// growFactor is how much cappedMemory over-allocates when it grows, so growing is amortized.
+const growFactor = 2
+
 type cappedMemory struct {
 	limit   uint64
 	buf     []byte
@@ -232,12 +309,15 @@ func (m *cappedMemory) Reallocate(size uint64) []byte {
 		m.refused = true
 		return nil
 	}
+
 	if size > uint64(cap(m.buf)) {
-		nb := make([]byte, size, min(2*size, m.limit))
+		nb := make([]byte, size, min(growFactor*size, m.limit))
 		copy(nb, m.buf)
 		m.buf = nb
 	}
+
 	m.buf = m.buf[:size]
+
 	return m.buf
 }
 
@@ -252,6 +332,7 @@ func (noSleep) NewFunctionListener(def api.FunctionDefinition) experimental.Func
 	if def.Name() != "poll_oneoff" {
 		return nil
 	}
+
 	return noSleep{}
 }
 

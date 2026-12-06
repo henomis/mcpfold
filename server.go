@@ -22,19 +22,25 @@ const (
 	ExecuteToolName = "execute"
 )
 
-const executeDescription = `Run JavaScript that calls tools. The code is the body of a function: use ` + "`return`" + ` to send back a value (it must be JSON-serializable).
-Call tools synchronously as tools.<name>(input), or tools["name"](input) when the name is not a valid identifier; a failing tool throws an Error you can catch.
-console.log output is returned as logs. No filesystem, network or timers.
-Call search first to learn the tool names and types.`
+const executeDescription = "Run JavaScript that calls tools. The code is the body of a function: " +
+	"use `return` to send back a value (it must be JSON-serializable).\n" +
+	"Call tools synchronously as tools.<name>(input), or tools[\"name\"](input) " +
+	"when the name is not a valid identifier; a failing tool throws an Error you can catch.\n" +
+	"console.log output is returned as logs. No filesystem, network or timers.\n" +
+	"Call search first to learn the tool names and types."
 
-const searchDescription = `Find tools by keywords. Returns TypeScript declarations of the matching methods of the ` + "`tools`" + ` object, for use with execute, at most 10. An empty query matches all tools.
-With detail "names" it returns one line per matching tool (name and first sentence of its description), with no limit: use it to see every tool, then search the names you need.`
+const searchDescription = "Find tools by keywords. Returns TypeScript declarations of the matching methods " +
+	"of the `tools` object, for use with execute, at most 10. An empty query matches all tools.\n" +
+	"With detail \"names\" it returns one line per matching tool " +
+	"(name and first sentence of its description), with no limit: " +
+	"use it to see every tool, then search the names you need."
 
 // Server is an MCP server that exposes registered tools through two tools:
 // search (find tools, get TS declarations) and execute (run JS that calls them).
 // The embedded mcp.Server runs it, for example with Run(ctx, &mcp.StdioTransport{}).
 type Server struct {
 	*mcp.Server
+
 	sandbox    sandbox.Sandbox
 	limits     sandbox.Limits
 	serverOpts *mcp.ServerOptions
@@ -66,13 +72,16 @@ func New(impl *mcp.Implementation, sb sandbox.Sandbox, opts ...Option) *Server {
 	for _, o := range opts {
 		o(s)
 	}
+
 	s.log = slog.New(slog.DiscardHandler)
 	if s.serverOpts != nil && s.serverOpts.Logger != nil {
 		s.log = s.serverOpts.Logger
 	}
+
 	s.Server = mcp.NewServer(impl, s.serverOpts)
 	mcp.AddTool(s.Server, &mcp.Tool{Name: SearchToolName, Description: searchDescription}, s.handleSearch)
 	mcp.AddTool(s.Server, &mcp.Tool{Name: ExecuteToolName, Description: executeDescription}, s.handleExecute)
+
 	return s
 }
 
@@ -80,10 +89,12 @@ func New(impl *mcp.Implementation, sb sandbox.Sandbox, opts ...Option) *Server {
 func (s *Server) Add(tools ...Tool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
 	for _, t := range tools {
 		if t.Handler == nil {
 			panic(fmt.Sprintf("Add: tool %q has no handler", t.Name))
 		}
+
 		if i := s.index(t.Name); i >= 0 {
 			s.tools[i] = t
 		} else {
@@ -98,33 +109,48 @@ func (s *Server) index(name string) int {
 			return i
 		}
 	}
+
 	return -1
 }
 
 func (s *Server) snapshot() []Tool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	return append([]Tool(nil), s.tools...)
 }
 
+// Values of the search detail parameter.
+const (
+	detailFull  = "full"
+	detailNames = "names"
+)
+
 type searchInput struct {
-	Query  string `json:"query" jsonschema:"keywords; empty matches all tools"`
+	Query string `json:"query" jsonschema:"keywords; empty matches all tools"`
+	//nolint:lll // a struct tag cannot be split; its text is what the model reads.
 	Detail string `json:"detail,omitempty" jsonschema:"full (default): TypeScript declarations, at most 10; names: one line per tool, no limit"`
 }
 
-func (s *Server) handleSearch(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, any, error) {
+func (s *Server) handleSearch(
+	ctx context.Context, _ *mcp.CallToolRequest, in searchInput,
+) (*mcp.CallToolResult, any, error) {
 	if in.Detail == "" {
-		in.Detail = "full"
+		in.Detail = detailFull
 	}
-	if in.Detail != "full" && in.Detail != "names" {
+
+	if in.Detail != detailFull && in.Detail != detailNames {
 		return text(fmt.Sprintf("Unknown detail %q: use \"names\" or \"full\".", in.Detail), true), nil, nil
 	}
+
 	found := search(s.snapshot(), in.Query)
 	s.log.InfoContext(ctx, "search", "query", in.Query, "detail", in.Detail, "matches", len(found))
+
 	if len(found) == 0 {
 		return text("No tools match. Try other keywords or an empty query.", false), nil, nil
 	}
-	if in.Detail == "names" {
+
+	if in.Detail == detailNames {
 		lines := make([]string, len(found))
 		for i, t := range found {
 			lines[i] = t.Name
@@ -132,44 +158,61 @@ func (s *Server) handleSearch(ctx context.Context, _ *mcp.CallToolRequest, in se
 				lines[i] += ": " + desc
 			}
 		}
+
 		return text(strings.Join(lines, "\n"), false), nil, nil
 	}
+
 	shown := found[:min(len(found), maxSearchResults)]
+
 	decls := make([]string, len(shown))
 	for i, t := range shown {
 		decls[i] = "  " + strings.ReplaceAll(Declaration(t), "\n", "\n  ")
 	}
+
 	out := "declare const tools: {\n" + strings.Join(decls, "\n") + "\n};"
 	if more := len(found) - len(shown); more > 0 {
 		out += fmt.Sprintf("\n// %d more matching tools: use detail \"names\" to list them all.", more)
 	}
+
 	return text(out, false), nil, nil
 }
 
 // summaryMaxRunes caps a description in a names listing, so long one-line descriptions stay cheap.
 const summaryMaxRunes = 100
 
+// sentenceEnd ends a sentence in summary, unless the word before it is an abbreviation:
+// it has a dot of its own, or is at most abbrevMaxLen lowercase letters.
+const (
+	sentenceEnd  = ". "
+	abbrevMaxLen = 2
+)
+
 // summary returns the first sentence of the first line of desc, at most summaryMaxRunes runes.
 // A sentence ends at ". " unless the word before looks like an abbreviation: "e.g. rain", "vs. Lima".
 func summary(desc string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(desc), "\n")
 	for off := 0; ; {
-		i := strings.Index(line[off:], ". ")
+		i := strings.Index(line[off:], sentenceEnd)
 		if i < 0 {
 			break
 		}
+
 		dot := off + i
+
 		word := line[strings.LastIndexByte(line[:dot], ' ')+1 : dot]
-		if !strings.Contains(word, ".") && (len(word) > 2 || strings.ToLower(word) != word) {
+		if !strings.Contains(word, ".") && (len(word) > abbrevMaxLen || strings.ToLower(word) != word) {
 			line = line[:dot+1]
 			break
 		}
-		off = dot + 2
+
+		off = dot + len(sentenceEnd)
 	}
+
 	line = strings.TrimSpace(line) // drops a \r left by \r\n line endings
 	if r := []rune(line); len(r) > summaryMaxRunes {
 		line = string(r[:summaryMaxRunes-1]) + "…"
 	}
+
 	return line
 }
 
@@ -177,13 +220,18 @@ type executeInput struct {
 	Code string `json:"code" jsonschema:"JavaScript function body; use return for the result"`
 }
 
-func (s *Server) handleExecute(ctx context.Context, _ *mcp.CallToolRequest, in executeInput) (*mcp.CallToolResult, any, error) {
+func (s *Server) handleExecute(
+	ctx context.Context, _ *mcp.CallToolRequest, in executeInput,
+) (*mcp.CallToolResult, any, error) {
 	tools := s.snapshot()
 	bindings := make(map[string]sandbox.Func, len(tools))
+
 	var calls atomic.Int64
+
 	for _, t := range tools {
 		bindings[t.Name] = func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
 			calls.Add(1)
+
 			start := time.Now()
 			// Call recovers a panic here, so the panic is logged like any other failure.
 			out, err := sandbox.Func(func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
@@ -191,37 +239,48 @@ func (s *Server) handleExecute(ctx context.Context, _ *mcp.CallToolRequest, in e
 				if err != nil {
 					return nil, err
 				}
+
 				return json.Marshal(v)
 			}).Call(ctx, args)
 			if err != nil {
 				s.log.WarnContext(ctx, "tool call", "tool", t.Name, "duration", time.Since(start), "error", err)
 				return nil, err
 			}
+
 			s.log.DebugContext(ctx, "tool call", "tool", t.Name, "duration", time.Since(start))
+
 			return out, nil
 		}
 	}
 
 	s.log.DebugContext(ctx, "execute code", "code", in.Code)
+
 	start := time.Now()
 	res, err := s.sandbox.Run(ctx, in.Code, bindings, s.limits)
+
 	attrs := []any{"duration", time.Since(start), "calls", calls.Load()}
 	if err != nil {
 		s.log.InfoContext(ctx, "execute", append(attrs, "error", err, "limit", errors.Is(err, sandbox.ErrLimit))...)
+
 		msg := "Error: " + err.Error()
 		if len(res.Logs) > 0 {
 			msg += "\nLogs:\n" + strings.Join(res.Logs, "\n")
 		}
+
 		return text(msg, true), nil, nil
 	}
+
 	s.log.InfoContext(ctx, "execute", attrs...)
+
 	if res.Value == nil {
-		res.Value = json.RawMessage("null")
+		res.Value = json.RawMessage(jsonNull)
 	}
+
 	b, err := json.Marshal(res)
 	if err != nil {
 		return nil, nil, err
 	}
+
 	return text(string(b), false), nil, nil
 }
 

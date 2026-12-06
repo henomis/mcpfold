@@ -56,6 +56,7 @@ func TestQuickJSModulesSeeNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	want := `{"root":[],"up":[],"passwd":null,"env":null,"exec":"undefined","write":null,"create":true}`
 	if string(res.Value) != want {
 		t.Errorf("got  %s\nwant %s", res.Value, want)
@@ -65,15 +66,18 @@ func TestQuickJSModulesSeeNothing(t *testing.T) {
 func TestParallelRuns(t *testing.T) {
 	sb := New()
 	errs := make(chan error, 8)
+
 	for i := range 8 {
 		go func() {
 			res, err := sb.Run(context.Background(), `return 6 * 7`, nil, sandbox.Limits{})
 			if err == nil && string(res.Value) != "42" {
 				err = errors.New("run " + string(rune('0'+i)) + ": got " + string(res.Value))
 			}
+
 			errs <- err
 		}()
 	}
+
 	for range 8 {
 		if err := <-errs; err != nil {
 			t.Error(err)
@@ -88,6 +92,7 @@ func TestSleepRespectsTimeout(t *testing.T) {
 		`return (async () => { const os = await import("qjs:os"); await new Promise(r => os.setTimeout(r, 10000)) })()`,
 	} {
 		start := time.Now()
+
 		_, err := run(t, code, sandbox.Limits{Timeout: 200 * time.Millisecond})
 		if err == nil || !strings.Contains(err.Error(), "sleep") || time.Since(start) > 2*time.Second {
 			t.Errorf("%s: err = %v after %s", code, err, time.Since(start))

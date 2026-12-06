@@ -32,6 +32,7 @@ type weather struct {
 func main() {
 	// Stdout carries the MCP protocol: log to stderr. LOG_LEVEL=debug also logs script code.
 	var level slog.Level
+
 	_ = level.UnmarshalText([]byte(os.Getenv("LOG_LEVEL"))) // empty or unknown: info
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	s := mcpfold.New(&mcp.Implementation{Name: "example", Version: "0.1.0"}, quickjs.New(),
@@ -44,14 +45,17 @@ func main() {
 			if in.City == "" {
 				return weather{}, fmt.Errorf("city is required")
 			}
+
 			return weather{City: in.City, TempC: float64(len(in.City)) * 3}, nil
 		}),
 		mcpfold.NewTool("upper", "Uppercase a string.", func(_ context.Context, in struct {
 			Text string `json:"text"`
-		}) (string, error) {
+		},
+		) (string, error) {
 			return strings.ToUpper(in.Text), nil
 		}),
 	)
+
 	if err := s.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
 		log.Fatal(err)
 	}
