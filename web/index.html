@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>mcpfold: code mode for MCP in Go</title>
-<meta name="description" content="mcpfold is a Go library that serves a whole tool API to an LLM through two MCP tools: search and execute. The model writes JavaScript that calls your tools in a sandbox.">
+<meta name="description" content="A hundred tools for the model, two in its context. mcpfold is a Go MCP library: search finds tools, execute runs JavaScript that calls them in a sandbox.">
 <meta name="theme-color" content="#0f6e64">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6e64'/%3E%3Cpath d='M7 7h12l6 6v12H7z' fill='%23fff'/%3E%3Cpath d='M19 7v6h6z' fill='%23e0a43a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,8 +29,8 @@
       <a href="https://github.com/henomis/mcpfold">GitHub</a>
     </nav>
 
-    <h1><span class="squeeze">Tool calls,</span> <span class="spread">folded into one script.</span></h1>
-    <p class="lede">mcpfold brings code mode to MCP servers in Go. The model finds your tools as TypeScript types, then writes one JavaScript script that calls them in a sandbox. Only the result goes back to its context.</p>
+    <h1><span class="squeeze">A hundred tools for the model.</span> <span class="spread">Two in its context.</span></h1>
+    <p class="lede">mcpfold is a Go library for MCP servers. It does not send the model one tool for each function. It sends two: <code>search</code> to find tools, and <code>execute</code> to run JavaScript that calls them in a sandbox. Only the result goes back to the model.</p>
 
     <div class="install">
       <code id="install">go get github.com/henomis/mcpfold</code>

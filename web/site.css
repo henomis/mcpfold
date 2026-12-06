@@ -69,6 +69,7 @@ pre .s { color: var(--t-str); }
 .hero .squeeze { font-weight: 300; font-stretch: 75%; }
 .hero .spread { font-weight: 800; font-stretch: 112.5%; margin-top: 0.12em; }
 .hero .lede { font-size: clamp(1.125rem, 1rem + 0.4vw, 1.3125rem); line-height: 1.5; color: var(--on-fold-soft); margin: clamp(1.5rem, 3vw, 2.2rem) 0 2rem; max-width: 36rem; }
+.hero .lede code { background: var(--night); color: var(--on-fold); }
 .hero .links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; font-family: var(--display); font-stretch: 92%; font-size: 0.875rem; margin: 1.2rem 0 0; }
 .hero .links a { color: var(--on-fold); }
 
