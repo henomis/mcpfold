@@ -62,7 +62,7 @@ type Result struct {
 	Logs  []string        `json:"logs,omitempty"` // console output, in order
 }
 
-// ErrLimit marks errors caused by a run limit (timeout, tool calls, output size).
+// ErrLimit marks errors caused by a run limit (timeout, tool calls, output size, memory).
 var ErrLimit = errors.New("sandbox limit exceeded")
 
 // Sandbox runs model-written code. The code reaches the outside only through bindings.

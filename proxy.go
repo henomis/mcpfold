@@ -53,7 +53,7 @@ func forward(ctx context.Context, cs *mcp.ClientSession, name string, args json.
 	if err != nil {
 		return nil, err
 	}
-	// shortcut: only text content is kept; images, audio and resources are dropped.
+	// shortcut: only text and structured content are kept; images, audio and resources are dropped, keep them when a user needs them.
 	var texts []string
 	for _, c := range res.Content {
 		if t, ok := c.(*mcp.TextContent); ok {

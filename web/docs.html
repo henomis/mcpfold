@@ -238,7 +238,7 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
 
     <section aria-labelledby="search">
       <h2 id="search">Search</h2>
-      <p>The query is split into words. A tool gets two points for each word in its name and one point for each word in its description, case ignored. The ten tools with the most points come back, best first. A tie keeps the order you added them in.</p>
+      <p>The query is split into words. A tool gets two points when a query word appears anywhere in its name and one point when it appears in its description, case ignored. The ten tools with the most points come back, best first. A tie keeps the order you added them in.</p>
     </section>
 
     <section aria-labelledby="rules">
@@ -270,7 +270,7 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
         <li>Tool calls are synchronous. A script cannot run tool calls in parallel.</li>
         <li><code>AddUpstream</code> lists the upstream tools once. When the upstream changes its tools, call <code>AddUpstream</code> again.</li>
         <li>From upstream replies, only text and structured content are kept. Images, audio and resources are dropped.</li>
-        <li>Search is a plain word match. With hundreds of tools, it may rank poorly.</li>
+        <li>Search is a plain substring match. With hundreds of tools, it may rank poorly.</li>
       </ul>
     </section>
 
