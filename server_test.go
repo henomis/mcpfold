@@ -9,17 +9,22 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/henomis/mcpfold"
+	"github.com/henomis/mcpfold/sandbox"
 	"github.com/henomis/mcpfold/sandbox/goja"
+	"github.com/henomis/mcpfold/sandbox/quickjs"
 )
+
+// backends runs the MCP-level tests against every sandbox, not only the conformance suite.
+var backends = map[string]sandbox.Sandbox{"goja": goja.New(), "quickjs": quickjs.New()}
 
 type addIn struct {
 	A float64 `json:"a"`
 	B float64 `json:"b"`
 }
 
-func connect(t *testing.T) *mcp.ClientSession {
+func connect(t *testing.T, sb sandbox.Sandbox) *mcp.ClientSession {
 	t.Helper()
-	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New())
+	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, sb)
 	s.Add(
 		mcpfold.NewTool("add", "Add two numbers.", func(_ context.Context, in addIn) (float64, error) { return in.A + in.B, nil }),
 		mcpfold.NewTool("weather", "Weather for a city.", func(_ context.Context, in struct {
@@ -58,7 +63,13 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args map[string]any)
 }
 
 func TestServerEndToEnd(t *testing.T) {
-	cs := connect(t)
+	for name, sb := range backends {
+		t.Run(name, func(t *testing.T) { testServerEndToEnd(t, sb) })
+	}
+}
+
+func testServerEndToEnd(t *testing.T, sb sandbox.Sandbox) {
+	cs := connect(t, sb)
 
 	list, err := cs.ListTools(context.Background(), nil)
 	if err != nil {

@@ -9,7 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/henomis/mcpfold"
-	"github.com/henomis/mcpfold/sandbox/goja"
+	"github.com/henomis/mcpfold/sandbox"
 )
 
 type weatherOut struct {
@@ -52,8 +52,14 @@ func upstream(t *testing.T) *mcp.ClientSession {
 }
 
 func TestProxy(t *testing.T) {
+	for name, sb := range backends {
+		t.Run(name, func(t *testing.T) { testProxy(t, sb) })
+	}
+}
+
+func testProxy(t *testing.T, sb sandbox.Sandbox) {
 	ctx := context.Background()
-	s := mcpfold.New(&mcp.Implementation{Name: "p", Version: "0"}, goja.New())
+	s := mcpfold.New(&mcp.Implementation{Name: "p", Version: "0"}, sb)
 	if err := s.AddUpstream(ctx, upstream(t), "up_"); err != nil {
 		t.Fatal(err)
 	}
