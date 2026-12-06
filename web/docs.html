@@ -216,6 +216,24 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
     Instructions: "Call search to find tools, then execute to run them.",
     KeepAlive:    30 * time.Second,
 }))</pre>
+      <h3>Logging</h3>
+      <p>Set <code>Logger</code> to see what the model does. The go-sdk logs sessions to it, and mcpfold logs its own records:</p>
+      <div class="table">
+        <table>
+          <thead><tr><th>Level</th><th>Message</th><th>Attributes</th></tr></thead>
+          <tbody>
+            <tr><td>Info</td><td>search</td><td>query, matches</td></tr>
+            <tr><td>Info</td><td>execute</td><td>duration, calls; on failure also error and limit (true when the run hit a limit)</td></tr>
+            <tr><td>Info</td><td>upstream added</td><td>upstream, prefix, tools</td></tr>
+            <tr><td>Warn</td><td>tool call</td><td>tool, duration, error. In a proxy this shows upstream failures.</td></tr>
+            <tr><td>Debug</td><td>tool call</td><td>tool, duration (successful calls)</td></tr>
+            <tr><td>Debug</td><td>execute code</td><td>code</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Script code can hold sensitive data, so only Debug logs it. Over stdio, stdout carries the protocol: log to stderr.</p>
+<pre>logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
+s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerOptions{Logger: logger}))</pre>
     </section>
 
     <section aria-labelledby="model">

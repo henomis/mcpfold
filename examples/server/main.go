@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"log/slog"
+	"os"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -28,7 +30,12 @@ type weather struct {
 }
 
 func main() {
-	s := mcpfold.New(&mcp.Implementation{Name: "example", Version: "0.1.0"}, quickjs.New())
+	// Stdout carries the MCP protocol: log to stderr. LOG_LEVEL=debug also logs script code.
+	var level slog.Level
+	_ = level.UnmarshalText([]byte(os.Getenv("LOG_LEVEL"))) // empty or unknown: info
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	s := mcpfold.New(&mcp.Implementation{Name: "example", Version: "0.1.0"}, quickjs.New(),
+		mcpfold.WithServerOptions(&mcp.ServerOptions{Logger: logger}))
 	s.Add(
 		mcpfold.NewTool("add", "Add two numbers.", func(_ context.Context, in addInput) (float64, error) {
 			return in.A + in.B, nil

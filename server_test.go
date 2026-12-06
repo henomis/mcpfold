@@ -1,8 +1,10 @@
 package mcpfold_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -115,5 +117,43 @@ func TestWithServerOptions(t *testing.T) {
 		mcpfold.WithServerOptions(&mcp.ServerOptions{Instructions: "search first"}))
 	if got := connectServer(t, s).InitializeResult().Instructions; got != "search first" {
 		t.Errorf("instructions: %q", got)
+	}
+}
+
+func TestLogging(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if a.Key == slog.TimeKey || a.Key == "duration" {
+				return slog.Attr{} // not deterministic
+			}
+			return a
+		},
+	}))
+	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New(),
+		mcpfold.WithServerOptions(&mcp.ServerOptions{Logger: logger}),
+		mcpfold.WithLimits(sandbox.Limits{MaxToolCalls: 1}))
+	if err := s.AddUpstream(context.Background(), upstream(t), "up_"); err != nil {
+		t.Fatal(err)
+	}
+	cs := connectServer(t, s)
+	call(t, cs, "search", map[string]any{"query": "weather"})
+	call(t, cs, "execute", map[string]any{"code": `return tools["up_get-weather"]({city: "Rome"})`})
+	call(t, cs, "execute", map[string]any{"code": `try { tools.up_fail({}) } catch {} tools.up_fail({})`})
+
+	for _, want := range []string{
+		`level=INFO msg="upstream added" upstream=up prefix=up_ tools=3`,
+		`level=INFO msg=search query=weather matches=1`,
+		`level=DEBUG msg="execute code" code="return tools[\"up_get-weather\"]({city: \"Rome\"})"`,
+		`level=DEBUG msg="tool call" tool=up_get-weather`,
+		"level=INFO msg=execute calls=1\n", // the successful run: no error attribute
+		`level=WARN msg="tool call" tool=up_fail error="upstream boom"`,
+		`level=INFO msg=execute calls=1 error=`,
+		`limit=true`,
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("log lacks %q:\n%s", want, buf.String())
+		}
 	}
 }

@@ -42,6 +42,11 @@ func (s *Server) AddUpstream(ctx context.Context, cs *mcp.ClientSession, prefix 
 		})
 	}
 	s.Add(tools...)
+	upName := ""
+	if r := cs.InitializeResult(); r != nil && r.ServerInfo != nil {
+		upName = r.ServerInfo.Name
+	}
+	s.log.InfoContext(ctx, "upstream added", "upstream", upName, "prefix", prefix, "tools", len(tools))
 	return nil
 }
 
