@@ -10,7 +10,7 @@ Code mode for MCP in Go. mcpfold serves a whole tool API to an LLM through two M
 
 The model reads short types instead of long JSON schemas, and the data between tool calls never passes through its context.
 
-Full guide: https://henomis.github.io/mcpfold/docs.html
+Full guide: https://simonevellei.com/mcpfold/docs.html
 
 ## Install
 
