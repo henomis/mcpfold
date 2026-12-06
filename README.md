@@ -48,7 +48,44 @@ s.AddUpstream(ctx, cs, "prefix_")
 s.Run(ctx, &mcp.StdioTransport{})
 ```
 
-Try it: `go run ./examples/proxy npx -y @modelcontextprotocol/server-everything`
+The same in a small program: `go run ./examples/proxy npx -y @modelcontextprotocol/server-everything`.
+
+## The mcpfold command
+
+The `mcpfold` command does proxy mode with no Go code. Download it from the [releases](https://github.com/henomis/mcpfold/releases) (Linux, macOS and Windows; x86_64 and arm64), or install it with Go:
+
+```sh
+go install github.com/henomis/mcpfold/cmd/mcpfold@latest
+```
+
+```sh
+mcpfold npx -y @modelcontextprotocol/server-everything            # one stdio upstream, served over stdio
+mcpfold -upstream 'fs_=npx -y @modelcontextprotocol/server-filesystem /tmp' \
+        -upstream 'gh_=https://example.com/mcp' -header 'Authorization: Bearer TOKEN' \
+        -transport http -addr :8080                                # several upstreams, served over HTTP
+```
+
+An `-upstream` is `[prefix=]target`: a command (stdio), an `http(s)://` URL (streamable HTTP) or an `sse+http(s)://` URL (SSE). Other flags pick the sandbox, the limits, the log level and the instructions: `mcpfold -h` lists them. The instructions mcpfold sends to clients list each upstream with its server name and tool prefix, after the `-instructions` text, so the model can tell the upstreams apart. `-upstream-instructions` also copies each upstream's own instructions into the list; it is off by default, as they name the tools without the prefix and can be long.
+
+To try it, add `mcpfold npx -y @modelcontextprotocol/server-everything` to your MCP client as a stdio server and ask the prompt below. server-everything needs Node.js 24 or later.
+
+```text
+Echo back "hello from code mode", then add up the numbers
+from 1 to 10 using only the tool that sums two numbers, one pair at a time.
+Tell me the echo and the total.
+```
+
+The model should find the tools on its own and do the nine additions in one script, so the partial sums never pass through its context. The answer is the echoed message and a total of 55.
+
+With Docker:
+
+```sh
+docker build -t mcpfold .
+docker run -i --rm mcpfold -upstream https://example.com/mcp                 # served over stdio
+docker run --rm -p 8080:8080 mcpfold -transport http -addr :8080 -upstream https://example.com/mcp
+```
+
+The image has only `mcpfold`. For a stdio upstream, build an image `FROM` it that also has the upstream's command.
 
 ## Sandbox backends
 
@@ -64,7 +101,10 @@ Scripts get only `tools` and `console`: no filesystem, network, environment or p
 ```sh
 make check   # formatting, vet, tests with -race
 make lint    # golangci-lint, as the CI does
+make build   # the mcpfold command, into ./mcpfold
+make docker  # the mcpfold Docker image
+make snapshot  # dry-run a release into dist/ with GoReleaser (in Docker), nothing published
 make site    # serve web/ on http://localhost:8000
 ```
 
-The website in `web/` is deployed to GitHub Pages on each push to `main`.
+The website in `web/` is deployed to GitHub Pages on each push to `main`. Pushing a tag such as `v0.1.0` releases the `mcpfold` command with GoReleaser (`.goreleaser.yaml`); a tag such as `v0.1.0-rc.1` is a pre-release.

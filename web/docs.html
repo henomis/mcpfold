@@ -46,6 +46,7 @@
           <li><a href="#server">Server mode</a></li>
           <li><a href="#raw">Tools without types</a></li>
           <li><a href="#proxy">Proxy mode</a></li>
+          <li><a href="#cli">The mcpfold command</a></li>
           <li><a href="#backends">Sandbox backends</a></li>
           <li><a href="#limits">Limits</a></li>
           <li><a href="#server-options">Server options</a></li>
@@ -107,7 +108,7 @@
         log.Fatal(err)
     }
 }</pre>
-      <p>Add the program to your MCP client as a stdio server. The client sees two tools: <code>search</code> and <code>execute</code>. The repository has two programs you can run: <code>examples/server</code> and <code>examples/proxy</code>.</p>
+      <p>Add the program to your MCP client as a stdio server. The client sees two tools: <code>search</code> and <code>execute</code>. The repository has two programs you can run: <code>examples/server</code> and <code>examples/proxy</code>, plus the <code>mcpfold</code> proxy command in <code>cmd/mcpfold</code>.</p>
     </section>
 
     <section aria-labelledby="concepts">
@@ -168,8 +169,50 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
         <li>The result is the structured content of the upstream reply when there is one. Otherwise it is the text. When the text is one JSON value, the script gets the value, not a string.</li>
         <li>An upstream error reaches the script as an <code>Error</code> with the upstream's text.</li>
       </ul>
-      <p>To try it, wrap any stdio MCP server with the example:</p>
-<pre>go run ./examples/proxy npx -y @modelcontextprotocol/server-everything</pre>
+      <p>The same proxy as a short program you can copy is in <code>examples/proxy</code>. To run a proxy without writing Go, use <a href="#cli">the mcpfold command</a>.</p>
+    </section>
+
+    <section aria-labelledby="cli">
+      <h2 id="cli">The mcpfold command</h2>
+      <p><code>mcpfold</code> runs proxy mode from the command line: it connects to one or more MCP servers and serves their tools through <code>search</code> and <code>execute</code>. Download it from the <a href="https://github.com/henomis/mcpfold/releases">releases page</a> (Linux, macOS and Windows; x86_64 and arm64), or install it with Go:</p>
+<pre>go install github.com/henomis/mcpfold/cmd/mcpfold@latest</pre>
+      <p>A command after the flags is a stdio upstream, served over stdio:</p>
+<pre>mcpfold npx -y @modelcontextprotocol/server-everything</pre>
+      <p>Each <code>-upstream</code> adds one more, as <code>[prefix=]target</code>. The target is a command (stdio), an <code>http://</code> or <code>https://</code> URL (streamable HTTP), or an <code>sse+http://</code> or <code>sse+https://</code> URL (SSE). The prefix goes before the upstream's tool names, so the names of two upstreams do not clash.</p>
+<pre>mcpfold -upstream <span class="s">'fs_=npx -y @modelcontextprotocol/server-filesystem /tmp'</span> \
+        -upstream <span class="s">'gh_=https://example.com/mcp'</span> -header <span class="s">'Authorization: Bearer TOKEN'</span> \
+        -transport http -addr :8080</pre>
+      <div class="table">
+        <table>
+          <thead><tr><th>Flag</th><th>Default</th><th>What it does</th></tr></thead>
+          <tbody>
+            <tr><td>-upstream</td><td></td><td>An upstream, <code>[prefix=]target</code>. Repeatable.</td></tr>
+            <tr><td>-prefix</td><td></td><td>Prefix for the tools of the command given after the flags.</td></tr>
+            <tr><td>-header</td><td></td><td>A <code>Name: value</code> header sent to every HTTP and SSE upstream, for example a token. Repeatable.</td></tr>
+            <tr><td>-transport</td><td>stdio</td><td>How clients reach mcpfold: <code>stdio</code>, <code>http</code> (streamable HTTP) or <code>sse</code>.</td></tr>
+            <tr><td>-addr</td><td>localhost:8080</td><td>Listen address for <code>http</code> and <code>sse</code>.</td></tr>
+            <tr><td>-sandbox</td><td>quickjs</td><td>The <a href="#backends">backend</a>: <code>quickjs</code> or <code>goja</code>.</td></tr>
+            <tr><td>-timeout, -max-tool-calls, -max-output, -max-memory</td><td>30s, 100, 65536, 67108864</td><td>The <a href="#limits">limits</a> of each execute run.</td></tr>
+            <tr><td>-name</td><td>mcpfold</td><td>Server name shown to clients.</td></tr>
+            <tr><td>-instructions</td><td></td><td>Text sent to clients at initialization, before the list of upstreams.</td></tr>
+            <tr><td>-upstream-instructions</td><td>false</td><td>Also copy each upstream's own instructions into that list.</td></tr>
+            <tr><td>-keepalive</td><td>0 (off)</td><td>Ping clients and upstreams at this interval.</td></tr>
+            <tr><td>-log-level</td><td>info</td><td><code>debug</code>, <code>info</code>, <code>warn</code> or <code>error</code>. Logs go to stderr, with the stderr of stdio upstreams.</td></tr>
+            <tr><td>-version</td><td>false</td><td>Print the version and exit.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The instructions mcpfold sends to clients list each upstream with its server name and tool prefix, after the <code>-instructions</code> text, so the model can tell the upstreams apart. An upstream that sends no name is listed as <code>upstream N</code>: its command line and URL are never sent, as they can hold a token. The upstream's own instructions are left out unless you pass <code>-upstream-instructions</code>, because they name the tools without the prefix and can describe features the proxy does not forward.</p>
+      <p>To try it, add the first command above to your MCP client as a stdio server and ask the model, without naming any tool:</p>
+<pre>Echo back "hello from code mode", then add up the numbers
+from 1 to 10 using only the tool that sums two numbers, one pair at a time.
+Tell me the echo and the total.</pre>
+      <p>The model should find the tools with <code>search</code> and do the nine additions in one <code>execute</code> run, so the partial sums never pass through its context. The answer is the echoed message and a total of 55. server-everything needs Node.js 24 or later.</p>
+      <p>The repository's <code>Dockerfile</code> builds an image that runs <code>mcpfold</code>:</p>
+<pre>docker build -t mcpfold .
+docker run -i --rm mcpfold -upstream https://example.com/mcp   <span class="c"># served over stdio</span>
+docker run --rm -p 8080:8080 mcpfold -transport http -addr :8080 -upstream https://example.com/mcp</pre>
+      <p>The image has only <code>mcpfold</code>. A stdio upstream runs inside the container, so build an image <code>FROM</code> it that also has the upstream's command.</p>
     </section>
 
     <section aria-labelledby="backends">
@@ -299,6 +342,9 @@ s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerO
         <li><code>AddUpstream</code> lists the upstream tools once. When the upstream changes its tools, call <code>AddUpstream</code> again.</li>
         <li>From upstream replies, only text and structured content are kept. Images, audio and resources are dropped.</li>
         <li>Search is a plain substring match. With hundreds of tools, it may rank poorly.</li>
+        <li><code>mcpfold -upstream</code> splits a command on spaces, with no quoting. For arguments with spaces, give the command after the flags.</li>
+        <li><code>mcpfold -header</code> goes to every HTTP and SSE upstream, not to one.</li>
+        <li>The list of upstreams in the instructions is built by the <code>mcpfold</code> command only. With the library, pass your own instructions with <code>WithServerOptions</code>.</li>
       </ul>
     </section>
 
@@ -306,9 +352,12 @@ s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerO
       <h2 id="develop">Develop</h2>
 <pre>make check   <span class="c"># formatting, vet, and the tests with the race detector</span>
 make lint    <span class="c"># golangci-lint, as the CI does</span>
+make build   <span class="c"># the mcpfold command, into ./mcpfold</span>
+make docker  <span class="c"># the mcpfold Docker image</span>
+make snapshot  <span class="c"># dry-run a release into dist/ with GoReleaser (in Docker), nothing published</span>
 make site    <span class="c"># serve this website on http://localhost:8000</span>
 make help    <span class="c"># all targets</span></pre>
-      <p>The CI runs golangci-lint and <code>make check</code> on each push and pull request. The tests include the conformance suite and the escape tests of both backends. The website in <code>web/</code> goes to GitHub Pages on each push to <code>main</code>.</p>
+      <p>The CI runs golangci-lint and <code>make check</code> on each push and pull request. The tests include the conformance suite and the escape tests of both backends. The website in <code>web/</code> goes to GitHub Pages on each push to <code>main</code>. Pushing a tag such as <code>v0.1.0</code> releases the <code>mcpfold</code> command with GoReleaser; a tag such as <code>v0.1.0-rc.1</code> is a pre-release.</p>
     </section>
   </main>
 </div>
