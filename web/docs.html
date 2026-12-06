@@ -239,12 +239,12 @@ s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerO
     <section aria-labelledby="model">
       <h2 id="model">What the model sees</h2>
       <h3>search</h3>
-      <p>Input: <code>{"query": "..."}</code>. It returns at most ten declarations as one TypeScript block:</p>
+      <p>Input: <code>{"query": "...", "detail": "full"}</code>. <code>detail</code> is optional. With <code>"full"</code>, the default, it returns at most ten declarations as one TypeScript block:</p>
 <pre><span class="k">declare const</span> tools: {
   <span class="c">/** Current weather for a city. */</span>
   get_weather(input: { <span class="c">/** city name */</span> city: <span class="k">string</span> }): { city: <span class="k">string</span>; tempC: <span class="k">number</span> };
 };</pre>
-      <p>An empty query lists the first ten tools, in the order you added them, and says how many more there are. When nothing matches, it says so and asks for other keywords.</p>
+      <p>An empty query matches every tool, in the order you added them. When more than ten tools match, it says how many it left out. With <code>"detail": "names"</code> it returns one line per matching tool, with no limit: the name and the first sentence of the description, cut at 100 characters. The model can list the whole catalog this way, then ask for the declarations of the tools it needs. When nothing matches, it says so and asks for other keywords.</p>
       <h3>execute</h3>
       <p>Input: <code>{"code": "..."}</code>. The code is the body of a function:</p>
       <ul>

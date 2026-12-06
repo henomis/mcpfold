@@ -49,7 +49,7 @@
       </div>
       <ol class="flow">
         <li><b>The model searches</b>It calls <code>search</code> with a few words, for example <code>weather</code>.</li>
-        <li><b>It gets types</b>mcpfold sends back the TypeScript declarations of the matching tools, at most ten.</li>
+        <li><b>It gets types</b>mcpfold sends back the TypeScript declarations of the matching tools, at most ten. It can also list the names of every tool.</li>
         <li><b>It writes a script</b>It calls <code>execute</code> with JavaScript that calls <code>tools.get_weather(...)</code> as often as it needs.</li>
         <li><b>It reads the result</b>The sandbox runs the script within limits. Only the return value and the logs go back.</li>
       </ol>

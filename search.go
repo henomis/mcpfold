@@ -6,16 +6,16 @@ import (
 	"strings"
 )
 
-// maxSearchResults caps how many declarations one search returns.
+// maxSearchResults caps how many declarations one full search returns.
 const maxSearchResults = 10
 
 // search ranks tools by keyword hits in name (weight 2) and description (weight 1).
-// An empty query returns the first tools in registration order.
+// An empty query returns all tools in registration order. The caller applies any cap.
 // shortcut: plain substring match, upgrade to BM25 when tool counts reach the hundreds.
 func search(tools []Tool, query string) []Tool {
 	terms := strings.Fields(strings.ToLower(query))
 	if len(terms) == 0 {
-		return tools[:min(len(tools), maxSearchResults)]
+		return tools
 	}
 	type hit struct {
 		t     Tool
@@ -38,8 +38,8 @@ func search(tools []Tool, query string) []Tool {
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
-	out := make([]Tool, 0, min(len(hits), maxSearchResults))
-	for _, h := range hits[:min(len(hits), maxSearchResults)] {
+	out := make([]Tool, 0, len(hits))
+	for _, h := range hits {
 		out = append(out, h.t)
 	}
 	return out

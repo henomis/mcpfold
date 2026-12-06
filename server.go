@@ -27,7 +27,8 @@ Call tools synchronously as tools.<name>(input), or tools["name"](input) when th
 console.log output is returned as logs. No filesystem, network or timers.
 Call search first to learn the tool names and types.`
 
-const searchDescription = `Find tools by keywords. Returns TypeScript declarations of the matching methods of the ` + "`tools`" + ` object, for use with execute. An empty query lists tools.`
+const searchDescription = `Find tools by keywords. Returns TypeScript declarations of the matching methods of the ` + "`tools`" + ` object, for use with execute, at most 10. An empty query matches all tools.
+With detail "names" it returns one line per matching tool (name and first sentence of its description), with no limit: use it to see every tool, then search the names you need.`
 
 // Server is an MCP server that exposes registered tools through two tools:
 // search (find tools, get TS declarations) and execute (run JS that calls them).
@@ -107,25 +108,69 @@ func (s *Server) snapshot() []Tool {
 }
 
 type searchInput struct {
-	Query string `json:"query" jsonschema:"keywords; empty lists tools"`
+	Query  string `json:"query" jsonschema:"keywords; empty matches all tools"`
+	Detail string `json:"detail,omitempty" jsonschema:"full (default): TypeScript declarations, at most 10; names: one line per tool, no limit"`
 }
 
 func (s *Server) handleSearch(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, any, error) {
-	tools := s.snapshot()
-	found := search(tools, in.Query)
-	s.log.InfoContext(ctx, "search", "query", in.Query, "matches", len(found))
+	if in.Detail == "" {
+		in.Detail = "full"
+	}
+	if in.Detail != "full" && in.Detail != "names" {
+		return text(fmt.Sprintf("Unknown detail %q: use \"names\" or \"full\".", in.Detail), true), nil, nil
+	}
+	found := search(s.snapshot(), in.Query)
+	s.log.InfoContext(ctx, "search", "query", in.Query, "detail", in.Detail, "matches", len(found))
 	if len(found) == 0 {
 		return text("No tools match. Try other keywords or an empty query.", false), nil, nil
 	}
-	decls := make([]string, len(found))
-	for i, t := range found {
+	if in.Detail == "names" {
+		lines := make([]string, len(found))
+		for i, t := range found {
+			lines[i] = t.Name
+			if desc := summary(t.Description); desc != "" {
+				lines[i] += ": " + desc
+			}
+		}
+		return text(strings.Join(lines, "\n"), false), nil, nil
+	}
+	shown := found[:min(len(found), maxSearchResults)]
+	decls := make([]string, len(shown))
+	for i, t := range shown {
 		decls[i] = "  " + strings.ReplaceAll(Declaration(t), "\n", "\n  ")
 	}
 	out := "declare const tools: {\n" + strings.Join(decls, "\n") + "\n};"
-	if strings.TrimSpace(in.Query) == "" && len(tools) > len(found) {
-		out += fmt.Sprintf("\n// %d more tools: search by keyword to see them.", len(tools)-len(found))
+	if more := len(found) - len(shown); more > 0 {
+		out += fmt.Sprintf("\n// %d more matching tools: use detail \"names\" to list them all.", more)
 	}
 	return text(out, false), nil, nil
+}
+
+// summaryMaxRunes caps a description in a names listing, so long one-line descriptions stay cheap.
+const summaryMaxRunes = 100
+
+// summary returns the first sentence of the first line of desc, at most summaryMaxRunes runes.
+// A sentence ends at ". " unless the word before looks like an abbreviation: "e.g. rain", "vs. Lima".
+func summary(desc string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(desc), "\n")
+	for off := 0; ; {
+		i := strings.Index(line[off:], ". ")
+		if i < 0 {
+			break
+		}
+		dot := off + i
+		word := line[strings.LastIndexByte(line[:dot], ' ')+1 : dot]
+		if !strings.Contains(word, ".") && (len(word) > 2 || strings.ToLower(word) != word) {
+			line = line[:dot+1]
+			break
+		}
+		off = dot + 2
+	}
+	line = strings.TrimSpace(line) // drops a \r left by \r\n line endings
+	if r := []rune(line); len(r) > summaryMaxRunes {
+		line = string(r[:summaryMaxRunes-1]) + "…"
+	}
+	return line
 }
 
 type executeInput struct {

@@ -106,9 +106,46 @@ func TestSearchEmptyQuerySaysMore(t *testing.T) {
 	for i := range 12 {
 		s.Add(mcpfold.NewTool(fmt.Sprintf("t%d", i), "", func(context.Context, struct{}) (int, error) { return i, nil }))
 	}
-	out, _ := call(t, connectServer(t, s), "search", map[string]any{"query": ""})
-	if !strings.HasSuffix(out, "\n// 2 more tools: search by keyword to see them.") {
+	cs := connectServer(t, s)
+	out, _ := call(t, cs, "search", map[string]any{"query": ""})
+	if !strings.HasSuffix(out, "\n// 2 more matching tools: use detail \"names\" to list them all.") {
 		t.Errorf("search: %s", out)
+	}
+
+	out, isErr := call(t, cs, "search", map[string]any{"query": "", "detail": "names"})
+	if isErr || strings.Count(out, "\n") != 11 || !strings.HasSuffix(out, "\nt11") {
+		t.Errorf("search names: %s (isErr=%v)", out, isErr)
+	}
+
+	// A keyword matching all 12 tools: full still caps at 10, names lists them all.
+	if out, _ = call(t, cs, "search", map[string]any{"query": "t"}); !strings.HasSuffix(out, "\n// 2 more matching tools: use detail \"names\" to list them all.") {
+		t.Errorf("search keyword: %s", out)
+	}
+	if out, _ = call(t, cs, "search", map[string]any{"query": "t", "detail": "names"}); strings.Count(out, "\n") != 11 || !strings.HasSuffix(out, "\nt11") {
+		t.Errorf("search keyword names: %s", out)
+	}
+
+	if out, isErr = call(t, cs, "search", map[string]any{"query": "", "detail": "bogus"}); !isErr {
+		t.Errorf("search bogus detail: %s", out)
+	}
+}
+
+func TestSearchNamesSummary(t *testing.T) {
+	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New())
+	noop := func(context.Context, struct{}) (int, error) { return 0, nil }
+	s.Add(
+		mcpfold.NewTool("a_line", "Current weather.\r\nMore text.", noop),
+		mcpfold.NewTool("b_sentence", "Current weather. Uses the city name.", noop),
+		mcpfold.NewTool("c_long", strings.Repeat("é", 150), noop),
+		mcpfold.NewTool("d_exact", strings.Repeat("a", 100), noop),
+		mcpfold.NewTool("e_abbrev", "Weather, e.g. rain or wind. Uses the city name.", noop),
+		mcpfold.NewTool("f_lower", "Rome vs. Lima climate. status: soc and more.", noop),
+	)
+	out, _ := call(t, connectServer(t, s), "search", map[string]any{"query": "", "detail": "names"})
+	want := "a_line: Current weather.\nb_sentence: Current weather.\nc_long: " + strings.Repeat("é", 99) + "…\nd_exact: " + strings.Repeat("a", 100) +
+		"\ne_abbrev: Weather, e.g. rain or wind.\nf_lower: Rome vs. Lima climate."
+	if out != want {
+		t.Errorf("search names:\n got %q\nwant %q", out, want)
 	}
 }
 
@@ -144,7 +181,7 @@ func TestLogging(t *testing.T) {
 
 	for _, want := range []string{
 		`level=INFO msg="upstream added" upstream=up prefix=up_ tools=3`,
-		`level=INFO msg=search query=weather matches=1`,
+		`level=INFO msg=search query=weather detail=full matches=1`,
 		`level=DEBUG msg="execute code" code="return tools[\"up_get-weather\"]({city: \"Rome\"})"`,
 		`level=DEBUG msg="tool call" tool=up_get-weather`,
 		"level=INFO msg=execute calls=1\n", // the successful run: no error attribute
