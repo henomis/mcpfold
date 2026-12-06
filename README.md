@@ -57,7 +57,7 @@ Try it: `go run ./examples/proxy npx -y @modelcontextprotocol/server-everything`
 | `sandbox/quickjs` | QuickJS on WebAssembly (wazero), no cgo | yes | code you do not trust (the default choice) |
 | `sandbox/goja` | goja, pure Go | no | code you trust, lighter runtime |
 
-Scripts get only `tools` and `console`: no filesystem, network, environment or processes. Every run is limited in time, tool calls, output size and (quickjs) memory; set the limits with `mcpfold.WithLimits`.
+Scripts get only `tools` and `console`: no filesystem, network, environment or processes. Every run is limited in time, tool calls, output size and (quickjs) memory; set the limits with `mcpfold.WithLimits`. Pass `mcp.ServerOptions` (instructions, logger, keepalive) with `mcpfold.WithServerOptions`.
 
 ## Develop
 

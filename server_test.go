@@ -98,3 +98,11 @@ func TestSearchEmptyQuerySaysMore(t *testing.T) {
 		t.Errorf("search: %s", out)
 	}
 }
+
+func TestWithServerOptions(t *testing.T) {
+	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New(),
+		mcpfold.WithServerOptions(&mcp.ServerOptions{Instructions: "search first"}))
+	if got := connectServer(t, s).InitializeResult().Instructions; got != "search first" {
+		t.Errorf("instructions: %q", got)
+	}
+}

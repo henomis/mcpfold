@@ -48,6 +48,7 @@
           <li><a href="#proxy">Proxy mode</a></li>
           <li><a href="#backends">Sandbox backends</a></li>
           <li><a href="#limits">Limits</a></li>
+          <li><a href="#server-options">Server options</a></li>
           <li><a href="#model">What the model sees</a></li>
         </ol>
       </div>
@@ -206,6 +207,15 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
         </table>
       </div>
       <p>A run that goes over a limit stops. Its error wraps <code>sandbox.ErrLimit</code> and says which limit it was, for example <code>script stopped after 10s</code>. A <code>try</code>/<code>catch</code> in the script cannot hide it. The context of the MCP request also stops the run when it is cancelled.</p>
+    </section>
+
+    <section aria-labelledby="server-options">
+      <h2 id="server-options">Server options</h2>
+      <p>The embedded <code>mcp.Server</code> uses the go-sdk defaults. To set instructions, a logger, keepalive pings or any other <code>mcp.ServerOptions</code> field, pass them with an option:</p>
+<pre>s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerOptions{
+    Instructions: "Call search to find tools, then execute to run them.",
+    KeepAlive:    30 * time.Second,
+}))</pre>
     </section>
 
     <section aria-labelledby="model">

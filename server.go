@@ -30,8 +30,9 @@ const searchDescription = `Find tools by keywords. Returns TypeScript declaratio
 // The embedded mcp.Server runs it, for example with Run(ctx, &mcp.StdioTransport{}).
 type Server struct {
 	*mcp.Server
-	sandbox sandbox.Sandbox
-	limits  sandbox.Limits
+	sandbox    sandbox.Sandbox
+	limits     sandbox.Limits
+	serverOpts *mcp.ServerOptions
 
 	mu    sync.RWMutex
 	tools []Tool // registration order
@@ -43,12 +44,19 @@ type Option func(*Server)
 // WithLimits sets the limits for every execute run. Zero fields use sandbox defaults.
 func WithLimits(l sandbox.Limits) Option { return func(s *Server) { s.limits = l } }
 
+// WithServerOptions sets the options of the embedded mcp.Server, for example
+// Instructions, Logger or KeepAlive. Nil, or no option, uses the SDK defaults.
+func WithServerOptions(o *mcp.ServerOptions) Option {
+	return func(s *Server) { s.serverOpts = o }
+}
+
 // New returns a code-mode server that runs scripts in sb.
 func New(impl *mcp.Implementation, sb sandbox.Sandbox, opts ...Option) *Server {
-	s := &Server{Server: mcp.NewServer(impl, nil), sandbox: sb}
+	s := &Server{sandbox: sb}
 	for _, o := range opts {
 		o(s)
 	}
+	s.Server = mcp.NewServer(impl, s.serverOpts)
 	mcp.AddTool(s.Server, &mcp.Tool{Name: SearchToolName, Description: searchDescription}, s.handleSearch)
 	mcp.AddTool(s.Server, &mcp.Tool{Name: ExecuteToolName, Description: executeDescription}, s.handleExecute)
 	return s
