@@ -1,0 +1,51 @@
+// Command server exposes two Go tools through code mode over stdio.
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"strings"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/henomis/mcpfold"
+	"github.com/henomis/mcpfold/sandbox/quickjs"
+)
+
+type addInput struct {
+	A float64 `json:"a" jsonschema:"first number"`
+	B float64 `json:"b" jsonschema:"second number"`
+}
+
+type weatherInput struct {
+	City string `json:"city" jsonschema:"city name"`
+}
+
+type weather struct {
+	City  string  `json:"city"`
+	TempC float64 `json:"tempC"`
+}
+
+func main() {
+	s := mcpfold.New(&mcp.Implementation{Name: "example", Version: "0.1.0"}, quickjs.New())
+	s.Add(
+		mcpfold.NewTool("add", "Add two numbers.", func(_ context.Context, in addInput) (float64, error) {
+			return in.A + in.B, nil
+		}),
+		mcpfold.NewTool("get_weather", "Current weather for a city (fake data).", func(_ context.Context, in weatherInput) (weather, error) {
+			if in.City == "" {
+				return weather{}, fmt.Errorf("city is required")
+			}
+			return weather{City: in.City, TempC: float64(len(in.City)) * 3}, nil
+		}),
+		mcpfold.NewTool("upper", "Uppercase a string.", func(_ context.Context, in struct {
+			Text string `json:"text"`
+		}) (string, error) {
+			return strings.ToUpper(in.Text), nil
+		}),
+	)
+	if err := s.Run(context.Background(), &mcp.StdioTransport{}); err != nil {
+		log.Fatal(err)
+	}
+}

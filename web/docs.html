@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mcpfold guide</title>
+<meta name="description" content="How mcpfold works and how to use it: server mode, proxy mode, sandbox backends, limits, what the model sees, and how to develop it.">
+<meta name="theme-color" content="#0f6e64">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6e64'/%3E%3Cpath d='M7 7h12l6 6v12H7z' fill='%23fff'/%3E%3Cpath d='M19 7v6h6z' fill='%23e0a43a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..800&family=Schibsted+Grotesk:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sheet" viewBox="0 0 32 32">
+    <path d="M5 5h15l7 7v15H5z" fill="currentColor"/>
+    <path d="M20 5v7h7z" fill="#e0a43a"/>
+  </symbol>
+</svg>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="guide-top">
+  <nav class="wrap bar" aria-label="Site">
+    <a class="mark" href="./"><svg aria-hidden="true"><use href="#sheet"/></svg>mcpfold</a>
+    <a href="docs.html" aria-current="page">Guide</a>
+    <a href="https://github.com/henomis/mcpfold">GitHub</a>
+  </nav>
+</header>
+
+<div class="wrap guide">
+  <nav class="toc" aria-label="On this page">
+    <div class="groups">
+      <div>
+        <h2>Start</h2>
+        <ol>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#quick">Quick start</a></li>
+          <li><a href="#concepts">Concepts</a></li>
+        </ol>
+      </div>
+      <div>
+        <h2>Use</h2>
+        <ol>
+          <li><a href="#server">Server mode</a></li>
+          <li><a href="#raw">Tools without types</a></li>
+          <li><a href="#proxy">Proxy mode</a></li>
+          <li><a href="#backends">Sandbox backends</a></li>
+          <li><a href="#limits">Limits</a></li>
+          <li><a href="#model">What the model sees</a></li>
+        </ol>
+      </div>
+      <div>
+        <h2>Internals</h2>
+        <ol>
+          <li><a href="#types">Type declarations</a></li>
+          <li><a href="#search">Search</a></li>
+          <li><a href="#rules">Sandbox rules</a></li>
+          <li><a href="#backend">Write a backend</a></li>
+          <li><a href="#known">Known limits</a></li>
+          <li><a href="#develop">Develop</a></li>
+        </ol>
+      </div>
+    </div>
+  </nav>
+
+  <main class="doc" id="main">
+    <header>
+      <h1>mcpfold guide</h1>
+      <p>mcpfold serves Go tools to an LLM through code mode. The server exposes two MCP tools. The model finds tools with <code>search</code> and calls them from JavaScript with <code>execute</code>.</p>
+    </header>
+
+    <section aria-labelledby="install">
+      <h2 id="install">Install</h2>
+      <p>mcpfold is a Go library. It needs Go 1.26 or later.</p>
+<pre>go get github.com/henomis/mcpfold</pre>
+      <p>It uses the official MCP Go SDK, <code>github.com/modelcontextprotocol/go-sdk</code>. You run the server and its transports with that SDK.</p>
+    </section>
+
+    <section aria-labelledby="quick">
+      <h2 id="quick">Quick start</h2>
+      <p>This program serves one tool over stdio:</p>
+<pre><span class="k">package</span> main
+
+<span class="k">import</span> (
+    <span class="s">"context"</span>
+    <span class="s">"log"</span>
+
+    <span class="s">"github.com/modelcontextprotocol/go-sdk/mcp"</span>
+
+    <span class="s">"github.com/henomis/mcpfold"</span>
+    <span class="s">"github.com/henomis/mcpfold/sandbox/quickjs"</span>
+)
+
+<span class="k">type</span> addInput <span class="k">struct</span> {
+    A <span class="k">float64</span> <span class="s">`json:"a" jsonschema:"first number"`</span>
+    B <span class="k">float64</span> <span class="s">`json:"b" jsonschema:"second number"`</span>
+}
+
+<span class="k">func</span> main() {
+    s := mcpfold.New(&amp;mcp.Implementation{Name: <span class="s">"demo"</span>, Version: <span class="s">"0.1.0"</span>}, quickjs.New())
+    s.Add(mcpfold.NewTool(<span class="s">"add"</span>, <span class="s">"Add two numbers."</span>,
+        <span class="k">func</span>(_ context.Context, in addInput) (<span class="k">float64</span>, <span class="k">error</span>) { <span class="k">return</span> in.A + in.B, <span class="k">nil</span> }))
+    <span class="k">if</span> err := s.Run(context.Background(), &amp;mcp.StdioTransport{}); err != <span class="k">nil</span> {
+        log.Fatal(err)
+    }
+}</pre>
+      <p>Add the program to your MCP client as a stdio server. The client sees two tools: <code>search</code> and <code>execute</code>. The repository has two programs you can run: <code>examples/server</code> and <code>examples/proxy</code>.</p>
+    </section>
+
+    <section aria-labelledby="concepts">
+      <h2 id="concepts">Concepts</h2>
+      <p>A usual MCP server sends the model one tool for each function, each with its JSON schema. With many tools, this fills the model's context before it does any work. Each result also goes through the context, even when the model only passes it to the next tool.</p>
+      <p>Code mode changes this:</p>
+      <ul>
+        <li><strong>search</strong> takes keywords and returns TypeScript declarations of the matching tools. TypeScript is shorter than JSON Schema, and models read it well.</li>
+        <li><strong>execute</strong> takes a JavaScript function body. The script calls tools as <code>tools.&lt;name&gt;(input)</code>, loops, filters and joins the data. Only the return value and the logs go back to the model.</li>
+      </ul>
+      <p>The idea comes from Cloudflare's Code Mode and from the CodeMode transform of FastMCP for Python. mcpfold does the same for Go.</p>
+      <p>There are two modes. In <a href="#server">server mode</a> you register Go functions. In <a href="#proxy">proxy mode</a> you put code mode in front of MCP servers that exist already. You can mix both in one server.</p>
+    </section>
+
+    <section aria-labelledby="server">
+      <h2 id="server">Server mode</h2>
+      <p><code>mcpfold.New(impl, sandbox, options...)</code> returns a <code>*mcpfold.Server</code>. It embeds <code>*mcp.Server</code>, so you run it as any go-sdk server: <code>Run</code> with a transport, or an HTTP handler of the SDK.</p>
+      <p><code>mcpfold.NewTool(name, description, fn)</code> makes a tool from a typed function:</p>
+<pre><span class="k">func</span>(ctx context.Context, input In) (Out, <span class="k">error</span>)</pre>
+      <ul>
+        <li>The input and output schemas come from <code>In</code> and <code>Out</code>. Field descriptions come from <code>jsonschema:"..."</code> struct tags.</li>
+        <li>The JSON of the script's call is decoded into <code>In</code>. A bad input gives the script an error that starts with <code>invalid input</code>.</li>
+        <li>An error you return reaches the script as a JavaScript <code>Error</code> it can catch.</li>
+        <li>A panic in your function becomes an error. It does not stop the server.</li>
+        <li><code>NewTool</code> panics if a type has no JSON schema, for example a field of type <code>func</code> or <code>chan</code>. This is the same rule as <code>mcp.AddTool</code>.</li>
+      </ul>
+      <p><code>s.Add(tools...)</code> registers tools. A tool with the name of a tool already there replaces it. You can add tools while the server runs. The next search and the next script see them.</p>
+    </section>
+
+    <section aria-labelledby="raw">
+      <h2 id="raw">Tools without types</h2>
+      <p>When you have no Go types, for example when the schema comes from a file, build a <code>mcpfold.Tool</code> yourself:</p>
+<pre>s.Add(mcpfold.Tool{
+    Name:        <span class="s">"lookup"</span>,
+    Description: <span class="s">"Find a record by id."</span>,
+    InputSchema: schema, <span class="c">// *jsonschema.Schema; nil means any input</span>
+    Handler: <span class="k">func</span>(ctx context.Context, input json.RawMessage) (<span class="k">any</span>, <span class="k">error</span>) {
+        <span class="k">return</span> find(ctx, input)
+    },
+})</pre>
+      <p>The handler gets the raw JSON of the call. Its result is encoded as JSON for the script. <code>Add</code> panics on a tool with no handler.</p>
+    </section>
+
+    <section aria-labelledby="proxy">
+      <h2 id="proxy">Proxy mode</h2>
+      <p><code>s.AddUpstream(ctx, cs, prefix)</code> takes a connected <code>*mcp.ClientSession</code>. It lists the tools of the upstream server and registers each one as <code>prefix + name</code>. A call from a script goes to the upstream server.</p>
+<pre>client := mcp.NewClient(&amp;mcp.Implementation{Name: <span class="s">"mcpfold-proxy"</span>, Version: <span class="s">"0.1.0"</span>}, <span class="k">nil</span>)
+cs, err := client.Connect(ctx, &amp;mcp.CommandTransport{Command: exec.Command(<span class="s">"my-server"</span>)}, <span class="k">nil</span>)
+<span class="k">if</span> err != <span class="k">nil</span> { log.Fatal(err) }
+<span class="k">defer</span> cs.Close()
+
+s := mcpfold.New(&amp;mcp.Implementation{Name: <span class="s">"proxy"</span>, Version: <span class="s">"0.1.0"</span>}, quickjs.New())
+<span class="k">if</span> err := s.AddUpstream(ctx, cs, <span class="s">""</span>); err != <span class="k">nil</span> { log.Fatal(err) }
+s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
+      <ul>
+        <li>You own the client session. Close it when the server stops.</li>
+        <li>Use a prefix such as <code>github_</code> when you add more than one upstream, so the names do not clash.</li>
+        <li>The result is the structured content of the upstream reply when there is one. Otherwise it is the text. When the text is one JSON value, the script gets the value, not a string.</li>
+        <li>An upstream error reaches the script as an <code>Error</code> with the upstream's text.</li>
+      </ul>
+      <p>To try it, wrap any stdio MCP server with the example:</p>
+<pre>go run ./examples/proxy npx -y @modelcontextprotocol/server-everything</pre>
+    </section>
+
+    <section aria-labelledby="backends">
+      <h2 id="backends">Sandbox backends</h2>
+      <p>The second argument of <code>New</code> is a <code>sandbox.Sandbox</code>. Each backend is a package of its own, so your program builds in only the one you import.</p>
+      <div class="table">
+        <table>
+          <thead><tr><th>Package</th><th>What it is</th><th>When to use it</th></tr></thead>
+          <tbody>
+            <tr><td>sandbox/quickjs</td><td>QuickJS compiled to WebAssembly, running on wazero. No cgo. Each run gets a new wasm instance with a hard memory limit, no environment, no sockets, and an empty read-only directory as its only filesystem. The QuickJS <code>std</code>, <code>os</code> and <code>bjson</code> globals, <code>print</code> and timers are removed.</td><td>Code you do not trust: the usual case, since the model writes it.</td></tr>
+            <tr><td>sandbox/goja</td><td>goja, a JavaScript engine in pure Go. The runtime has no filesystem, network, environment or processes. It has no memory limit.</td><td>Code you trust, or when you want a smaller and faster runtime.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Both give the script only <code>tools</code> and <code>console</code>. Both pass the same <a href="#backend">conformance suite</a>.</p>
+    </section>
+
+    <section aria-labelledby="limits">
+      <h2 id="limits">Limits</h2>
+      <p>Every <code>execute</code> run has limits. Set them with an option:</p>
+<pre>s := mcpfold.New(impl, quickjs.New(), mcpfold.WithLimits(sandbox.Limits{
+    Timeout:      10 * time.Second,
+    MaxToolCalls: 20,
+}))</pre>
+      <p>A field you leave at zero takes its default:</p>
+      <div class="table">
+        <table>
+          <thead><tr><th>Field</th><th>Default</th><th>What it limits</th></tr></thead>
+          <tbody>
+            <tr><td>Timeout</td><td>30 s</td><td>Wall time of the whole run, tool calls included.</td></tr>
+            <tr><td>MaxToolCalls</td><td>100</td><td>Tool calls in one run.</td></tr>
+            <tr><td>MaxOutputBytes</td><td>64 KiB</td><td>Bytes of logs plus the return value.</td></tr>
+            <tr><td>MaxMemoryBytes</td><td>64 MiB</td><td>Script memory. Only quickjs enforces it; goja ignores it.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>A run that goes over a limit stops. Its error wraps <code>sandbox.ErrLimit</code> and says which limit it was, for example <code>script stopped after 10s</code>. A <code>try</code>/<code>catch</code> in the script cannot hide it. The context of the MCP request also stops the run when it is cancelled.</p>
+    </section>
+
+    <section aria-labelledby="model">
+      <h2 id="model">What the model sees</h2>
+      <h3>search</h3>
+      <p>Input: <code>{"query": "..."}</code>. It returns at most ten declarations as one TypeScript block:</p>
+<pre><span class="k">declare const</span> tools: {
+  <span class="c">/** Current weather for a city. */</span>
+  get_weather(input: { <span class="c">/** city name */</span> city: <span class="k">string</span> }): { city: <span class="k">string</span>; tempC: <span class="k">number</span> };
+};</pre>
+      <p>An empty query lists the first ten tools, in the order you added them, and says how many more there are. When nothing matches, it says so and asks for other keywords.</p>
+      <h3>execute</h3>
+      <p>Input: <code>{"code": "..."}</code>. The code is the body of a function:</p>
+      <ul>
+        <li><code>return</code> sends a value back. It must be JSON-serializable. With no <code>return</code> the result is <code>null</code>.</li>
+        <li>Tool calls are synchronous: <code>tools.get_weather({city: "Rome"})</code>. A name that is not a valid identifier is called as <code>tools["my-tool"](...)</code>.</li>
+        <li>A failing tool throws an <code>Error</code> the script can catch.</li>
+        <li><code>console.log</code>, <code>info</code>, <code>warn</code>, <code>error</code> and <code>debug</code> all write to the logs.</li>
+        <li>A returned Promise is awaited, so <code>return (async () =&gt; ...)()</code> works.</li>
+      </ul>
+      <p>A run that works returns:</p>
+<pre>{<span class="s">"result"</span>: {<span class="s">"city"</span>: <span class="s">"Lima"</span>, <span class="s">"tempC"</span>: 12}, <span class="s">"logs"</span>: [<span class="s">"checked 3 cities"</span>]}</pre>
+      <p>A run that fails returns an MCP error result: <code>Error: </code> and the message, then the logs written before the failure. The model reads it and can fix the script.</p>
+    </section>
+
+    <section aria-labelledby="types">
+      <h2 id="types">Type declarations</h2>
+      <p><code>mcpfold.Declaration(tool)</code> renders a tool as one method of <code>tools</code>. <code>mcpfold.TSType(schema)</code> converts one JSON Schema to a TypeScript type. They cover objects, optional and required fields, arrays, enums, nullable types, <code>oneOf</code> and <code>anyOf</code> as unions, and descriptions as comments. Local <code>$ref</code>s are inlined. A recursive <code>$ref</code> becomes <code>any</code>. A missing schema is <code>any</code>.</p>
+    </section>
+
+    <section aria-labelledby="search">
+      <h2 id="search">Search</h2>
+      <p>The query is split into words. A tool gets two points for each word in its name and one point for each word in its description, case ignored. The ten tools with the most points come back, best first. A tie keeps the order you added them in.</p>
+    </section>
+
+    <section aria-labelledby="rules">
+      <h2 id="rules">Sandbox rules</h2>
+      <p>Every backend must keep these rules:</p>
+      <ul>
+        <li>No filesystem, network, environment or process access. Tools are the only way out.</li>
+        <li>Limits on every run: wall time, tool calls, output bytes, and memory where the backend can.</li>
+        <li>Cancelling the context stops the script and the tool calls in flight.</li>
+        <li>Errors are clear enough for the model to fix the script and try again.</li>
+        <li>A panic in a tool or deep recursion in a script is an error, not a crash.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="backend">
+      <h2 id="backend">Write a backend</h2>
+      <p>A backend implements one method:</p>
+<pre><span class="k">type</span> Sandbox <span class="k">interface</span> {
+    Run(ctx context.Context, code <span class="k">string</span>, bindings <span class="k">map</span>[<span class="k">string</span>]sandbox.Func, limits sandbox.Limits) (sandbox.Result, <span class="k">error</span>)
+}</pre>
+      <p>Call each binding with <code>Func.Call</code>, which turns a panic into an error. Apply <code>limits.WithDefaults()</code>. Wrap limit errors with <code>sandbox.ErrLimit</code>. On an error, return the logs written so far in the <code>Result</code>.</p>
+      <p>Then run the conformance suite in a test of your package. It checks results, logs, errors, every limit, cancellation, and that the script can reach none of <code>require</code>, <code>process</code>, <code>fetch</code>, timers and the like:</p>
+<pre><span class="k">func</span> TestConformance(t *testing.T) { sandboxtest.Run(t, New()) }</pre>
+    </section>
+
+    <section aria-labelledby="known">
+      <h2 id="known">Known limits</h2>
+      <ul>
+        <li>Tool calls are synchronous. A script cannot run tool calls in parallel.</li>
+        <li><code>AddUpstream</code> lists the upstream tools once. When the upstream changes its tools, call <code>AddUpstream</code> again.</li>
+        <li>From upstream replies, only text and structured content are kept. Images, audio and resources are dropped.</li>
+        <li>Search is a plain word match. With hundreds of tools, it may rank poorly.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="develop">
+      <h2 id="develop">Develop</h2>
+<pre>make check   <span class="c"># formatting, vet, and the tests with the race detector</span>
+make lint    <span class="c"># golangci-lint, as the CI does</span>
+make site    <span class="c"># serve this website on http://localhost:8000</span>
+make help    <span class="c"># all targets</span></pre>
+      <p>The CI runs golangci-lint and <code>make check</code> on each push and pull request. The tests include the conformance suite and the escape tests of both backends. The website in <code>web/</code> goes to GitHub Pages on each push to <code>main</code>.</p>
+    </section>
+  </main>
+</div>
+
+<footer class="wrap foot">
+  <svg aria-hidden="true" viewBox="0 0 32 32" style="color:var(--fold)"><use href="#sheet"/></svg>
+  <p>A large API, folded small enough to fit in the model's context.</p>
+  <nav aria-label="Footer"><a href="./">Home</a><a href="https://github.com/henomis/mcpfold">GitHub</a><a href="https://pkg.go.dev/github.com/henomis/mcpfold">Go reference</a><a href="https://github.com/henomis/mcpfold/issues">Issues</a></nav>
+</footer>
+
+<script>
+  // Mark the section being read in the list at the side.
+  const links = new Map([...document.querySelectorAll(".toc a")].map((a) => [a.hash.slice(1), a]));
+  const seen = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      for (const a of links.values()) a.classList.remove("here");
+      links.get(entry.target.id)?.classList.add("here");
+    }
+  }, { rootMargin: "-10% 0px -75% 0px" });
+  for (const id of links.keys()) seen.observe(document.getElementById(id));
+</script>
+</body>
+</html>

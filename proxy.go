@@ -1,0 +1,94 @@
+package mcpfold
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// AddUpstream registers every tool of an upstream MCP server, reached through cs,
+// as prefix+name. Calls are forwarded to cs. The caller owns cs and closes it.
+//
+// shortcut: tools are listed once; upstream list-changed notifications are ignored,
+// call AddUpstream again to refresh.
+func (s *Server) AddUpstream(ctx context.Context, cs *mcp.ClientSession, prefix string) error {
+	var tools []Tool
+	for t, err := range cs.Tools(ctx, nil) {
+		if err != nil {
+			return fmt.Errorf("list upstream tools: %w", err)
+		}
+		in, err := toSchema(t.InputSchema)
+		if err != nil {
+			return fmt.Errorf("upstream tool %q: input schema: %w", t.Name, err)
+		}
+		out, err := toSchema(t.OutputSchema)
+		if err != nil {
+			return fmt.Errorf("upstream tool %q: output schema: %w", t.Name, err)
+		}
+		name := t.Name
+		tools = append(tools, Tool{
+			Name:         prefix + name,
+			Description:  t.Description,
+			InputSchema:  in,
+			OutputSchema: out,
+			Handler: func(ctx context.Context, args json.RawMessage) (any, error) {
+				return forward(ctx, cs, name, args)
+			},
+		})
+	}
+	s.Add(tools...)
+	return nil
+}
+
+func forward(ctx context.Context, cs *mcp.ClientSession, name string, args json.RawMessage) (any, error) {
+	if len(args) == 0 || string(args) == "null" {
+		args = json.RawMessage("{}")
+	}
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil {
+		return nil, err
+	}
+	// shortcut: only text content is kept; images, audio and resources are dropped.
+	var texts []string
+	for _, c := range res.Content {
+		if t, ok := c.(*mcp.TextContent); ok {
+			texts = append(texts, t.Text)
+		}
+	}
+	text := strings.Join(texts, "\n")
+	if res.IsError {
+		if text == "" {
+			text = "upstream tool failed"
+		}
+		return nil, errors.New(text)
+	}
+	if res.StructuredContent != nil {
+		return res.StructuredContent, nil
+	}
+	// Many servers send JSON as text: give the script a value, not a string.
+	if len(texts) == 1 && json.Valid([]byte(text)) {
+		return json.RawMessage(text), nil
+	}
+	return text, nil
+}
+
+// toSchema converts a client-side schema (a map from JSON) to a jsonschema.Schema.
+func toSchema(v any) (*jsonschema.Schema, error) {
+	if v == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	s := new(jsonschema.Schema)
+	if err := json.Unmarshal(b, s); err != nil {
+		return nil, err
+	}
+	return s, nil
+}

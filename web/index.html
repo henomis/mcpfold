@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mcpfold: code mode for MCP in Go</title>
+<meta name="description" content="mcpfold is a Go library that serves a whole tool API to an LLM through two MCP tools: search and execute. The model writes JavaScript that calls your tools in a sandbox.">
+<meta name="theme-color" content="#0f6e64">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6e64'/%3E%3Cpath d='M7 7h12l6 6v12H7z' fill='%23fff'/%3E%3Cpath d='M19 7v6h6z' fill='%23e0a43a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..800&family=Schibsted+Grotesk:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="sheet" viewBox="0 0 32 32">
+    <path d="M5 5h15l7 7v15H5z" fill="currentColor"/>
+    <path d="M20 5v7h7z" fill="#e0a43a"/>
+  </symbol>
+</svg>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="hero">
+  <div class="wrap">
+    <nav class="bar" aria-label="Site">
+      <a class="mark" href="./" aria-current="page"><svg aria-hidden="true"><use href="#sheet"/></svg>mcpfold</a>
+      <a href="docs.html">Guide</a>
+      <a href="https://github.com/henomis/mcpfold">GitHub</a>
+    </nav>
+
+    <h1><span class="squeeze">A hundred tools for the model.</span> <span class="spread">Two in its context.</span></h1>
+    <p class="lede">mcpfold is a Go library for MCP servers. It does not send the model one tool for each function. It sends two: <code>search</code> to find tools, and <code>execute</code> to run JavaScript that calls them in a sandbox. Only the result goes back to the model.</p>
+
+    <div class="install">
+      <code id="install">go get github.com/henomis/mcpfold</code>
+      <button type="button" data-copy="install">Copy</button>
+    </div>
+    <p class="links"><a href="docs.html">Read the guide</a><a href="https://github.com/henomis/mcpfold">Source on GitHub</a></p>
+  </div>
+</header>
+
+<main id="main">
+  <section class="band" aria-labelledby="how">
+    <div class="wrap">
+      <div class="intro">
+        <h2 id="how">How a call goes</h2>
+        <p>This is code mode. The model reads short TypeScript types, not long JSON schemas. It calls many tools in one script, and the data between calls never passes through its context.</p>
+      </div>
+      <ol class="flow">
+        <li><b>The model searches</b>It calls <code>search</code> with a few words, for example <code>weather</code>.</li>
+        <li><b>It gets types</b>mcpfold sends back the TypeScript declarations of the matching tools, at most ten.</li>
+        <li><b>It writes a script</b>It calls <code>execute</code> with JavaScript that calls <code>tools.get_weather(...)</code> as often as it needs.</li>
+        <li><b>It reads the result</b>The sandbox runs the script within limits. Only the return value and the logs go back.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="band band-shade" aria-labelledby="server">
+    <div class="wrap">
+      <div class="pair">
+        <div>
+          <h2 id="server" style="margin-bottom:1.2rem">Serve your Go functions</h2>
+          <p>Write a typed Go function. <code>NewTool</code> makes its schema from the input and output types, with descriptions from <code>jsonschema</code> struct tags. Add it to the server and run it on any MCP transport.</p>
+          <p><a href="docs.html#server">Server mode in the guide</a></p>
+        </div>
+<pre><span class="k">type</span> weatherInput <span class="k">struct</span> {
+    City <span class="k">string</span> <span class="s">`json:"city" jsonschema:"city name"`</span>
+}
+
+s := mcpfold.New(&amp;mcp.Implementation{Name: <span class="s">"demo"</span>}, quickjs.New())
+s.Add(mcpfold.NewTool(<span class="s">"get_weather"</span>, <span class="s">"Current weather for a city."</span>,
+    <span class="k">func</span>(ctx context.Context, in weatherInput) (weather, <span class="k">error</span>) {
+        <span class="k">return</span> lookup(ctx, in.City)
+    }))
+s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="sees">
+    <div class="wrap">
+      <div class="pair">
+        <div>
+          <h2 id="sees" style="margin-bottom:1.2rem">What the model sees</h2>
+          <p>A search for <code>weather</code> gives one declaration. The model then writes one script that does the whole job.</p>
+          <p><a href="docs.html#model">The two tools in the guide</a></p>
+        </div>
+<pre><span class="c">// search("weather")</span>
+<span class="k">declare const</span> tools: {
+  <span class="c">/** Current weather for a city. */</span>
+  get_weather(input: { <span class="c">/** city name */</span> city: <span class="k">string</span> }): { city: <span class="k">string</span>; tempC: <span class="k">number</span> };
+};
+
+<span class="c">// execute</span>
+<span class="k">const</span> cities = [<span class="s">"Rome"</span>, <span class="s">"Oslo"</span>, <span class="s">"Lima"</span>];
+<span class="k">const</span> temps = cities.map(c =&gt; tools.get_weather({ city: c }));
+<span class="k">return</span> temps.sort((a, b) =&gt; b.tempC - a.tempC)[0];</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="band band-shade" aria-labelledby="proxy">
+    <div class="wrap">
+      <div class="pair">
+        <div>
+          <h2 id="proxy" style="margin-bottom:1.2rem">Fold a server you already have</h2>
+          <p>Connect to an upstream MCP server with the go-sdk client. <code>AddUpstream</code> lists its tools and forwards each call. A prefix keeps the names of several upstreams apart.</p>
+          <p><a href="docs.html#proxy">Proxy mode in the guide</a></p>
+        </div>
+<pre>cs, _ := client.Connect(ctx, &amp;mcp.CommandTransport{Command: cmd}, <span class="k">nil</span>)
+<span class="k">defer</span> cs.Close()
+
+s := mcpfold.New(impl, quickjs.New())
+s.AddUpstream(ctx, cs, <span class="s">"github_"</span>)
+s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="backends">
+    <div class="wrap">
+      <div class="intro">
+        <h2 id="backends">Pick a sandbox</h2>
+        <p>Each backend is its own package. You import only the one you use. Both pass the same conformance suite and the same escape tests.</p>
+      </div>
+      <div class="table">
+        <table>
+          <thead><tr><th>Package</th><th>Runtime</th><th>Memory limit</th><th>Use it for</th></tr></thead>
+          <tbody>
+            <tr><td>sandbox/quickjs</td><td>QuickJS compiled to WebAssembly, on wazero. No cgo.</td><td>Yes</td><td>Code you do not trust. This is the default choice.</td></tr>
+            <tr><td>sandbox/goja</td><td>goja, a JavaScript engine in pure Go.</td><td>No</td><td>Code you trust, when you want a lighter runtime.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="band principle" aria-labelledby="principle">
+    <div class="wrap">
+      <h2 id="principle">Tools are the only way out of the sandbox.</h2>
+      <p>A script has no filesystem, network, environment or processes. Every run has a time limit, a limit on tool calls and a limit on output. Cancel the context and the script stops.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <svg aria-hidden="true" viewBox="0 0 32 32" style="color:var(--fold)"><use href="#sheet"/></svg>
+  <p>A large API, folded small enough to fit in the model's context.</p>
+  <nav aria-label="Footer"><a href="docs.html">Guide</a><a href="https://github.com/henomis/mcpfold">GitHub</a><a href="https://pkg.go.dev/github.com/henomis/mcpfold">Go reference</a><a href="https://github.com/henomis/mcpfold/issues">Issues</a></nav>
+</footer>
+
+<script>
+  for (const button of document.querySelectorAll("[data-copy]")) {
+    button.addEventListener("click", async () => {
+      const code = document.getElementById(button.dataset.copy);
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = "Copied";
+      } catch {
+        getSelection().selectAllChildren(code);
+        button.textContent = "Selected";
+      }
+      setTimeout(() => (button.textContent = "Copy"), 1600);
+    });
+  }
+</script>
+</body>
+</html>

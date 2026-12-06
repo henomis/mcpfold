@@ -1,0 +1,148 @@
+// Package goja is a pure-Go JavaScript sandbox backend built on github.com/dop251/goja.
+//
+// The runtime has no filesystem, network, env or process access: scripts get only
+// `tools` (one sync function per binding) and `console`. goja has no memory limit
+// (Limits.MaxMemoryBytes is ignored): for untrusted code use sandbox/quickjs.
+package goja
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/dop251/goja"
+
+	"github.com/henomis/mcpfold/sandbox"
+)
+
+// maxCallStack stops runaway recursion before it eats the Go stack.
+const maxCallStack = 1024
+
+// Sandbox runs JavaScript in a fresh goja runtime per call.
+type Sandbox struct{}
+
+// New returns a goja sandbox.
+func New() *Sandbox { return &Sandbox{} }
+
+// Run executes code as the body of a function: `return` gives the result.
+func (*Sandbox) Run(ctx context.Context, code string, bindings map[string]sandbox.Func, limits sandbox.Limits) (sandbox.Result, error) {
+	limits = limits.WithDefaults()
+	ctx, cancel := context.WithTimeoutCause(ctx, limits.Timeout,
+		fmt.Errorf("%w: script stopped after %s", sandbox.ErrLimit, limits.Timeout))
+	defer cancel()
+
+	vm := goja.New()
+	vm.SetMaxCallStackSize(maxCallStack)
+
+	var res sandbox.Result
+	outBytes, calls := 0, 0
+	// stop is not catchable by the script, unlike a thrown error.
+	stop := func(err error) goja.Value {
+		vm.Interrupt(err)
+		return goja.Undefined()
+	}
+
+	logFn := func(call goja.FunctionCall) goja.Value {
+		parts := make([]string, len(call.Arguments))
+		for i, a := range call.Arguments {
+			parts[i] = format(a)
+		}
+		line := strings.Join(parts, " ")
+		outBytes += len(line)
+		if outBytes > limits.MaxOutputBytes {
+			return stop(fmt.Errorf("%w: output over %d bytes", sandbox.ErrLimit, limits.MaxOutputBytes))
+		}
+		res.Logs = append(res.Logs, line)
+		return goja.Undefined()
+	}
+	console := vm.NewObject()
+	for _, k := range []string{"log", "info", "warn", "error", "debug"} {
+		_ = console.Set(k, logFn)
+	}
+	_ = vm.Set("console", console)
+
+	tools := vm.NewObject()
+	for name, f := range bindings {
+		_ = tools.Set(name, func(call goja.FunctionCall) goja.Value {
+			calls++
+			if calls > limits.MaxToolCalls {
+				return stop(fmt.Errorf("%w: more than %d tool calls", sandbox.ErrLimit, limits.MaxToolCalls))
+			}
+			args, err := json.Marshal(call.Argument(0).Export())
+			if err != nil {
+				panic(vm.NewGoError(fmt.Errorf("tools.%s: arguments are not JSON: %w", name, err)))
+			}
+			out, err := f.Call(ctx, args)
+			if ctx.Err() != nil {
+				return goja.Undefined() // the interrupt from AfterFunc ends the run
+			}
+			if err != nil {
+				panic(vm.NewGoError(fmt.Errorf("tools.%s: %w", name, err)))
+			}
+			if len(out) == 0 {
+				return goja.Undefined()
+			}
+			var v any
+			if err := json.Unmarshal(out, &v); err != nil {
+				panic(vm.NewGoError(fmt.Errorf("tools.%s: result is not JSON: %w", name, err)))
+			}
+			return vm.ToValue(v)
+		})
+	}
+	_ = vm.Set("tools", tools)
+	// Taken before the script runs, so the script cannot replace it.
+	stringify, _ := goja.AssertFunction(vm.Get("JSON").ToObject(vm).Get("stringify"))
+
+	defer context.AfterFunc(ctx, func() { vm.Interrupt(context.Cause(ctx)) })()
+
+	v, err := vm.RunString("(function(){\n" + code + "\n})()")
+	if cause := context.Cause(ctx); cause != nil {
+		err = cause // the AfterFunc interrupt can land after the script already ended
+	}
+	if err != nil {
+		if ie, ok := errors.AsType[*goja.InterruptedError](err); ok {
+			if e, ok := ie.Value().(error); ok {
+				err = e
+			}
+		}
+		return res, err
+	}
+
+	// Tools are sync, so a returned Promise has settled when RunString ends.
+	if p, ok := v.Export().(*goja.Promise); ok {
+		switch p.State() {
+		case goja.PromiseStateFulfilled:
+			v = p.Result()
+		case goja.PromiseStateRejected:
+			return res, fmt.Errorf("%s", p.Result())
+		default:
+			return res, errors.New("script returned a Promise that never settled")
+		}
+	}
+	// JSON.stringify, not json.Marshal: same rules as JavaScript (NaN -> null), like quickjs.
+	s, err := stringify(goja.Undefined(), v)
+	if err != nil {
+		return res, fmt.Errorf("return value is not JSON: %w", err)
+	}
+	if !goja.IsUndefined(s) {
+		res.Value = json.RawMessage(s.String())
+		if outBytes+len(res.Value) > limits.MaxOutputBytes {
+			res.Value = nil
+			return res, fmt.Errorf("%w: return value over %d bytes", sandbox.ErrLimit, limits.MaxOutputBytes)
+		}
+	}
+	return res, nil
+}
+
+// format renders a console argument: strings as-is, everything else as JSON.
+func format(v goja.Value) string {
+	if s, ok := v.Export().(string); ok {
+		return s
+	}
+	if b, err := json.Marshal(v.Export()); err == nil {
+		return string(b)
+	}
+	return v.String()
+}
