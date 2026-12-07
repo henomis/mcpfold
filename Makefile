@@ -1,7 +1,7 @@
 # mcpfold — common tasks. Run "make help" for the list.
 
 .DEFAULT_GOAL := check
-.PHONY: help test race fmt vet lint check build docker snapshot site
+.PHONY: help test race fmt vet lint check build docker snapshot site license
 
 help: ## List the targets
 	@awk -F ':.*## ' '/^[a-z-]+:.*## /{printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -36,3 +36,6 @@ snapshot: ## Dry-run a release into dist/, nothing published
 
 site: ## Serve the website in web/ on http://localhost:8000
 	python3 -m http.server 8000 --directory web
+
+license: ## Add Apache license headers to all Go files
+	find . -type f -name '*.go' -exec addlicense -c "Simone Vellei" -l apache {} +
