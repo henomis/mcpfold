@@ -61,6 +61,7 @@ func Run(t *testing.T, sb sandbox.Sandbox) {
 
 	testResults(t, run)
 	testErrors(t, run)
+	testErrorLine(t, run)
 	testLimits(t, run)
 	testCancel(t, sb)
 	testIsolation(t, run)
@@ -155,6 +156,21 @@ func testErrors(t *testing.T, run runFunc) {
 
 		if _, err := run(t, `return 1`, sandbox.Limits{}); err != nil {
 			t.Fatalf("next run broken: %v", err)
+		}
+	})
+}
+
+func testErrorLine(t *testing.T, run runFunc) {
+	t.Run("uncaught error has the script line", func(t *testing.T) {
+		for code, line := range map[string]string{
+			"tools.fail({})": "script.js:1:",
+			"tools.echo(1);\n\ntools.fail({}); // last": "script.js:3:",
+		} {
+			_, err := run(t, code, sandbox.Limits{})
+			if err == nil || !strings.HasPrefix(err.Error(), "Error: tools.fail: boom") ||
+				!strings.Contains(err.Error(), line) {
+				t.Errorf("%q: want %s, err = %v", code, line, err)
+			}
 		}
 	})
 }

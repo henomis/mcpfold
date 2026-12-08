@@ -266,15 +266,15 @@ docker run --rm -p 8080:8080 mcpfold -transport http -addr :8080 -upstream https
           <thead><tr><th>Level</th><th>Message</th><th>Attributes</th></tr></thead>
           <tbody>
             <tr><td>Info</td><td>search</td><td>query, matches</td></tr>
-            <tr><td>Info</td><td>execute</td><td>duration, calls; on failure also error and limit (true when the run hit a limit)</td></tr>
+            <tr><td>Info</td><td>execute</td><td>run, duration, calls; on failure also error and limit (true when the run hit a limit)</td></tr>
             <tr><td>Info</td><td>upstream added</td><td>upstream, prefix, tools</td></tr>
-            <tr><td>Warn</td><td>tool call</td><td>tool, duration, error. In a proxy this shows upstream failures.</td></tr>
-            <tr><td>Debug</td><td>tool call</td><td>tool, duration (successful calls)</td></tr>
-            <tr><td>Debug</td><td>execute code</td><td>code</td></tr>
+            <tr><td>Warn</td><td>tool call</td><td>run, call, tool, duration, error; args when Debug is on. In a proxy this shows upstream failures.</td></tr>
+            <tr><td>Debug</td><td>tool call</td><td>run, call, tool, args, duration (successful calls)</td></tr>
+            <tr><td>Debug</td><td>execute code</td><td>run, code</td></tr>
           </tbody>
         </table>
       </div>
-      <p>Script code can hold sensitive data, so only Debug logs it. Over stdio, stdout carries the protocol: log to stderr.</p>
+      <p>The <code>run</code> field ties the records of one <code>execute</code> run together, and <code>call</code> numbers its tool calls. Script code and tool arguments can hold sensitive data, so they are logged only at Debug level; arguments are cut at 200 bytes. Over stdio, stdout carries the protocol: log to stderr.</p>
 <pre>logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerOptions{Logger: logger}))</pre>
     </section>
@@ -299,7 +299,7 @@ s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerO
       </ul>
       <p>A run that works returns:</p>
 <pre>{<span class="s">"result"</span>: {<span class="s">"city"</span>: <span class="s">"Lima"</span>, <span class="s">"tempC"</span>: 12}, <span class="s">"logs"</span>: [<span class="s">"checked 3 cities"</span>]}</pre>
-      <p>A run that fails returns an MCP error result: <code>Error: </code> and the message, then the logs written before the failure. The model reads it and can fix the script.</p>
+      <p>A run that fails returns an MCP error result: <code>Error: </code> and the message, with the script line when the engine knows it, then the logs written before the failure. If the script called a tool, it also says that those calls are not undone. The model reads it and can fix the script.</p>
     </section>
 
     <section aria-labelledby="types">

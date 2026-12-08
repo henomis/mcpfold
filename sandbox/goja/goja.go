@@ -31,6 +31,9 @@ import (
 	"github.com/henomis/mcpfold/sandbox"
 )
 
+// scriptName is the file name of the script in error messages, as in quickjs.
+const scriptName = "script.js"
+
 // maxCallStack stops runaway recursion before it eats the Go stack.
 const maxCallStack = 1024
 
@@ -107,13 +110,14 @@ func (*Sandbox) Run(
 
 	defer context.AfterFunc(ctx, func() { vm.Interrupt(context.Cause(ctx)) })()
 
-	v, err := vm.RunString("(function(){\n" + code + "\n})()")
+	// No newline before code, so error line numbers match the script's.
+	v, err := vm.RunScript(scriptName, "(function(){"+code+"\n})()")
 	if cause := context.Cause(ctx); cause != nil {
 		err = cause // the AfterFunc interrupt can land after the script already ended
 	}
 
 	if err != nil {
-		return res, interruptCause(err)
+		return res, scriptError(interruptCause(err))
 	}
 
 	res.Value, err = exportResult(v, stringify)
@@ -177,6 +181,45 @@ func interruptCause(err error) error {
 	return err
 }
 
+// scriptError replaces the Go function names in an uncaught exception with the script position.
+func scriptError(err error) error {
+	ex, ok := errors.AsType[*goja.Exception](err)
+	if !ok {
+		return err
+	}
+
+	msg := jsMessage(ex.Value())
+
+	for _, f := range ex.Stack() {
+		if f.SrcName() == scriptName {
+			p := f.Position()
+			msg += fmt.Sprintf("\n    at %s:%d:%d", scriptName, p.Line, p.Column)
+
+			break
+		}
+	}
+
+	return &positionedError{msg: msg, err: err}
+}
+
+// jsMessage is the text of a thrown value. goja names a tool error GoError.
+func jsMessage(v goja.Value) string {
+	s := v.String()
+	if rest, ok := strings.CutPrefix(s, "GoError: "); ok {
+		return "Error: " + rest
+	}
+
+	return s
+}
+
+type positionedError struct {
+	msg string
+	err error
+}
+
+func (e *positionedError) Error() string { return e.msg }
+func (e *positionedError) Unwrap() error { return e.err }
+
 // exportResult returns the JSON of the script's return value, nil for undefined.
 func exportResult(v goja.Value, stringify goja.Callable) (json.RawMessage, error) {
 	// Tools are sync, so a returned Promise has settled when RunString ends.
@@ -185,7 +228,7 @@ func exportResult(v goja.Value, stringify goja.Callable) (json.RawMessage, error
 		case goja.PromiseStateFulfilled:
 			v = p.Result()
 		case goja.PromiseStateRejected:
-			return nil, fmt.Errorf("%s", p.Result())
+			return nil, errors.New(jsMessage(p.Result()))
 		case goja.PromiseStatePending:
 			return nil, errors.New("script returned a Promise that never settled")
 		}

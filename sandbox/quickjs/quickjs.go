@@ -154,7 +154,8 @@ func (*Sandbox) Run(
 
 	// Eval waits for a returned Promise, so `return (async () => ...)()` works too.
 	v, err := jsCtx.Eval("script.js",
-		qjs.Code("Promise.resolve((function(){\n"+code+"\n})()).then(v => JSON.stringify(v))"))
+		// No newline before code, so error line numbers match the script's.
+		qjs.Code("Promise.resolve((function(){"+code+"\n})()).then(v => JSON.stringify(v))"))
 	if err != nil {
 		return res, err
 	}

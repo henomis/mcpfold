@@ -180,6 +180,24 @@ func TestSearchNamesSummary(t *testing.T) {
 	}
 }
 
+func TestExecuteErrorText(t *testing.T) {
+	for name, sb := range backends {
+		t.Run(name, func(t *testing.T) {
+			cs := connect(t, sb)
+
+			out, isErr := call(t, cs, "execute", map[string]any{"code": `tools.add({a: 1, b: 2}); throw new Error("x")`})
+			if !isErr || !strings.HasPrefix(out, "Error: x") || !strings.Contains(out, "are not undone") {
+				t.Errorf("after a call: %q", out)
+			}
+
+			out, _ = call(t, cs, "execute", map[string]any{"code": `throw new Error("x")`})
+			if strings.Contains(out, "are not undone") {
+				t.Errorf("without calls: %q", out)
+			}
+		})
+	}
+}
+
 func TestWithServerOptions(t *testing.T) {
 	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New(),
 		mcpfold.WithServerOptions(&mcp.ServerOptions{Instructions: "search first"}))
@@ -217,11 +235,11 @@ func TestLogging(t *testing.T) {
 	for _, want := range []string{
 		`level=INFO msg="upstream added" upstream=up prefix=up_ tools=3`,
 		`level=INFO msg=search query=weather detail=full matches=1`,
-		`level=DEBUG msg="execute code" code="return tools[\"up_get-weather\"]({city: \"Rome\"})"`,
-		`level=DEBUG msg="tool call" tool=up_get-weather`,
-		"level=INFO msg=execute calls=1\n", // the successful run: no error attribute
-		`level=WARN msg="tool call" tool=up_fail error="upstream boom"`,
-		`level=INFO msg=execute calls=1 error=`,
+		`level=DEBUG msg="execute code" run=1 code="return tools[\"up_get-weather\"]({city: \"Rome\"})"`,
+		`level=DEBUG msg="tool call" run=1 call=1 tool=up_get-weather args="{\"city\":\"Rome\"}"`,
+		"level=INFO msg=execute run=1 calls=1\n", // the successful run: no error attribute
+		`level=WARN msg="tool call" run=2 call=1 tool=up_fail args={} error="upstream boom"`,
+		`level=INFO msg=execute run=2 calls=1 error=`,
 		`limit=true`,
 	} {
 		if !strings.Contains(buf.String(), want) {

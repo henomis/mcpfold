@@ -36,11 +36,14 @@ const (
 	ExecuteToolName = "execute"
 )
 
+const notUndone = "Tool calls made before an error are not undone."
+
 const executeDescription = "Run JavaScript that calls tools. The code is the body of a function: " +
 	"use `return` to send back a value (it must be JSON-serializable).\n" +
 	"Call tools synchronously as tools.<name>(input), or tools[\"name\"](input) " +
 	"when the name is not a valid identifier; a failing tool throws an Error you can catch.\n" +
 	"console.log output is returned as logs. No filesystem, network or timers.\n" +
+	notUndone + "\n" +
 	"Call search first to learn the tool names and types."
 
 const searchDescription = "Find tools by keywords. Returns TypeScript declarations of the matching methods " +
@@ -59,6 +62,7 @@ type Server struct {
 	limits     sandbox.Limits
 	serverOpts *mcp.ServerOptions
 	log        *slog.Logger
+	runs       atomic.Int64 // numbers execute runs in the log
 
 	mu    sync.RWMutex
 	tools []Tool // registration order
@@ -242,9 +246,14 @@ func (s *Server) handleExecute(
 
 	var calls atomic.Int64
 
+	log := s.log.With("run", s.runs.Add(1))
+
 	for _, t := range tools {
 		bindings[t.Name] = func(ctx context.Context, args json.RawMessage) (json.RawMessage, error) {
-			calls.Add(1)
+			attrs := []any{"call", calls.Add(1), "tool", t.Name}
+			if log.Enabled(ctx, slog.LevelDebug) { // arguments can hold personal data
+				attrs = append(attrs, "args", clip(string(args)))
+			}
 
 			start := time.Now()
 			// Call recovers a panic here, so the panic is logged like any other failure.
@@ -257,26 +266,31 @@ func (s *Server) handleExecute(
 				return json.Marshal(v)
 			}).Call(ctx, args)
 			if err != nil {
-				s.log.WarnContext(ctx, "tool call", "tool", t.Name, "duration", time.Since(start), "error", err)
+				log.WarnContext(ctx, "tool call", append(attrs, "duration", time.Since(start), "error", err)...)
 				return nil, err
 			}
 
-			s.log.DebugContext(ctx, "tool call", "tool", t.Name, "duration", time.Since(start))
+			log.DebugContext(ctx, "tool call", append(attrs, "duration", time.Since(start))...)
 
 			return out, nil
 		}
 	}
 
-	s.log.DebugContext(ctx, "execute code", "code", in.Code)
+	log.DebugContext(ctx, "execute code", "code", in.Code)
 
 	start := time.Now()
 	res, err := s.sandbox.Run(ctx, in.Code, bindings, s.limits)
 
 	attrs := []any{"duration", time.Since(start), "calls", calls.Load()}
 	if err != nil {
-		s.log.InfoContext(ctx, "execute", append(attrs, "error", err, "limit", errors.Is(err, sandbox.ErrLimit))...)
+		log.InfoContext(ctx, "execute", append(attrs, "error", err, "limit", errors.Is(err, sandbox.ErrLimit))...)
 
-		msg := "Error: " + err.Error()
+		// A thrown JavaScript Error already starts with the prefix.
+		msg := "Error: " + strings.TrimPrefix(err.Error(), "Error: ")
+		if calls.Load() > 0 {
+			msg += "\n" + notUndone
+		}
+
 		if len(res.Logs) > 0 {
 			msg += "\nLogs:\n" + strings.Join(res.Logs, "\n")
 		}
@@ -284,7 +298,7 @@ func (s *Server) handleExecute(
 		return text(msg, true), nil, nil
 	}
 
-	s.log.InfoContext(ctx, "execute", attrs...)
+	log.InfoContext(ctx, "execute", attrs...)
 
 	if res.Value == nil {
 		res.Value = json.RawMessage(jsonNull)
@@ -296,6 +310,17 @@ func (s *Server) handleExecute(
 	}
 
 	return text(string(b), false), nil, nil
+}
+
+// maxLoggedArgs caps the arguments of one tool call in the log, in bytes.
+const maxLoggedArgs = 200
+
+func clip(s string) string {
+	if len(s) <= maxLoggedArgs {
+		return s
+	}
+
+	return strings.ToValidUTF8(s[:maxLoggedArgs], "") + "…"
 }
 
 func text(s string, isErr bool) *mcp.CallToolResult {
