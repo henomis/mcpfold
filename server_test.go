@@ -247,3 +247,22 @@ func TestLogging(t *testing.T) {
 		}
 	}
 }
+
+func TestToolAnnotations(t *testing.T) {
+	list, err := connect(t, goja.New()).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tool := range list.Tools {
+		a := tool.Annotations
+		if a == nil || a.DestructiveHint == nil || a.OpenWorldHint == nil {
+			t.Fatalf("%s: missing hints: %+v", tool.Name, a)
+		}
+
+		safe := tool.Name == mcpfold.SearchToolName
+		if a.ReadOnlyHint != safe || a.IdempotentHint != safe || *a.DestructiveHint == safe || *a.OpenWorldHint == safe {
+			t.Errorf("%s: wrong hints: %+v", tool.Name, a)
+		}
+	}
+}
