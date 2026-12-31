@@ -97,8 +97,17 @@ func New(impl *mcp.Implementation, sb sandbox.Sandbox, opts ...Option) *Server {
 	}
 
 	s.Server = mcp.NewServer(impl, s.serverOpts)
-	mcp.AddTool(s.Server, &mcp.Tool{Name: SearchToolName, Description: searchDescription}, s.handleSearch)
-	mcp.AddTool(s.Server, &mcp.Tool{Name: ExecuteToolName, Description: executeDescription}, s.handleExecute)
+	mcp.AddTool(s.Server, &mcp.Tool{
+		Name: SearchToolName, Description: searchDescription, Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false),
+		},
+	}, s.handleSearch)
+	// execute can call any registered tool, so it declares the worst case.
+	mcp.AddTool(s.Server, &mcp.Tool{
+		Name: ExecuteToolName, Description: executeDescription, Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint: false, DestructiveHint: new(true), IdempotentHint: false, OpenWorldHint: new(true),
+		},
+	}, s.handleExecute)
 
 	return s
 }
