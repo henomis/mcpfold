@@ -25,8 +25,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/henomis/mcpfold"
-	"github.com/henomis/mcpfold/sandbox/quickjs"
+	"github.com/henomis/mcpocus"
+	"github.com/henomis/mcpocus/sandbox/quickjs"
 )
 
 type addInput struct {
@@ -49,20 +49,20 @@ func main() {
 
 	_ = level.UnmarshalText([]byte(os.Getenv("LOG_LEVEL"))) // empty or unknown: info
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
-	s := mcpfold.New(&mcp.Implementation{Name: "example", Version: "0.1.0"}, quickjs.New(),
-		mcpfold.WithServerOptions(&mcp.ServerOptions{Logger: logger}))
+	s := mcpocus.New(&mcp.Implementation{Name: "example", Version: "0.1.0"}, quickjs.New(),
+		mcpocus.WithServerOptions(&mcp.ServerOptions{Logger: logger}))
 	s.Add(
-		mcpfold.NewTool("add", "Add two numbers.", func(_ context.Context, in addInput) (float64, error) {
+		mcpocus.NewTool("add", "Add two numbers.", func(_ context.Context, in addInput) (float64, error) {
 			return in.A + in.B, nil
 		}),
-		mcpfold.NewTool("get_weather", "Current weather for a city (fake data).", func(_ context.Context, in weatherInput) (weather, error) {
+		mcpocus.NewTool("get_weather", "Current weather for a city (fake data).", func(_ context.Context, in weatherInput) (weather, error) {
 			if in.City == "" {
 				return weather{}, fmt.Errorf("city is required")
 			}
 
 			return weather{City: in.City, TempC: float64(len(in.City)) * 3}, nil
 		}),
-		mcpfold.NewTool("upper", "Uppercase a string.", func(_ context.Context, in struct {
+		mcpocus.NewTool("upper", "Uppercase a string.", func(_ context.Context, in struct {
 			Text string `json:"text"`
 		},
 		) (string, error) {

@@ -3,8 +3,11 @@
 
 version: 2
 
+# Set here, or GoReleaser takes it from the git remote.
+project_name: mcpocus
+
 builds:
-  - main: ./cmd/mcpfold
+  - main: ./cmd/mcpocus
     env:
       - CGO_ENABLED=0
     goos:

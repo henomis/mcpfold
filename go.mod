@@ -1,4 +1,4 @@
-module github.com/henomis/mcpfold
+module github.com/henomis/mcpocus
 
 go 1.26.4
 

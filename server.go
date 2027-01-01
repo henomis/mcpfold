@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package mcpfold
+package mcpocus
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/henomis/mcpfold/sandbox"
+	"github.com/henomis/mcpocus/sandbox"
 )
 
 // Names of the two MCP tools a Server exposes.

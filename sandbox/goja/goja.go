@@ -28,7 +28,7 @@ import (
 
 	"github.com/dop251/goja"
 
-	"github.com/henomis/mcpfold/sandbox"
+	"github.com/henomis/mcpocus/sandbox"
 )
 
 // scriptName is the file name of the script in error messages, as in quickjs.

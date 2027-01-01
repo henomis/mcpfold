@@ -12,15 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command mcpfold puts code mode in front of one or more MCP servers.
+// Command mcpocus puts code mode in front of one or more MCP servers.
 //
-//	mcpfold [flags] [command [args...]]
+//	mcpocus [flags] [command [args...]]
 //
 // The positional command is a stdio upstream with no prefix. Add more with -upstream.
 // For example:
 //
-//	mcpfold npx -y @modelcontextprotocol/server-everything
-//	mcpfold -upstream 'fs_=npx -y @modelcontextprotocol/server-filesystem /tmp' \
+//	mcpocus npx -y @modelcontextprotocol/server-everything
+//	mcpocus -upstream 'fs_=npx -y @modelcontextprotocol/server-filesystem /tmp' \
 //	        -upstream 'gh_=https://api.githubcopilot.com/mcp/' -header 'Authorization: Bearer TOKEN' \
 //	        -transport http -addr :8080
 package main
@@ -43,10 +43,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/henomis/mcpfold"
-	"github.com/henomis/mcpfold/sandbox"
-	"github.com/henomis/mcpfold/sandbox/goja"
-	"github.com/henomis/mcpfold/sandbox/quickjs"
+	"github.com/henomis/mcpocus"
+	"github.com/henomis/mcpocus/sandbox"
+	"github.com/henomis/mcpocus/sandbox/goja"
+	"github.com/henomis/mcpocus/sandbox/quickjs"
 )
 
 // released is the version of a released binary, set when it is built.
@@ -134,7 +134,7 @@ func (t headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "mcpfold:", err)
+		fmt.Fprintln(os.Stderr, "mcpocus:", err)
 		os.Exit(1)
 	}
 }
@@ -155,7 +155,7 @@ func parseFlags() *options {
 		"an http(s):// URL (streamable HTTP) or an sse+http(s):// URL (SSE)")
 	flag.Var(&o.headers, "header", "`Name: value` header sent to every HTTP and SSE upstream, repeatable")
 	flag.StringVar(&o.prefix, "prefix", "", "tool name prefix for the positional command")
-	flag.StringVar(&o.transport, "transport", kindStdio, "how clients reach mcpfold: stdio, http (streamable HTTP) or sse")
+	flag.StringVar(&o.transport, "transport", kindStdio, "how clients reach mcpocus: stdio, http (streamable HTTP) or sse")
 	flag.StringVar(&o.addr, "addr", "localhost:8080", "listen address for -transport http or sse")
 	flag.StringVar(&o.sandboxName, "sandbox", "quickjs",
 		"script runtime: quickjs (memory limit, for untrusted code) or goja (no memory limit)")
@@ -165,7 +165,7 @@ func parseFlags() *options {
 		"bytes of logs plus return value per execute run")
 	flag.IntVar(&o.limits.MaxMemoryBytes, "max-memory", sandbox.DefaultMaxMemoryBytes,
 		"script heap bytes per execute run (quickjs only)")
-	flag.StringVar(&o.name, "name", "mcpfold", "server name shown to clients")
+	flag.StringVar(&o.name, "name", "mcpocus", "server name shown to clients")
 	flag.StringVar(&o.instructions, "instructions", "",
 		"instructions sent to clients at initialization, before the generated list of upstreams "+
 			"(server name and tool prefix)")
@@ -213,7 +213,7 @@ func upstreamList(o *options, args []string) ([]upstream, error) {
 func run() error {
 	o := parseFlags()
 	if o.version {
-		fmt.Println("mcpfold", version())
+		fmt.Println("mcpocus", version())
 		return nil
 	}
 
@@ -257,9 +257,9 @@ func run() error {
 	}
 
 	// The instructions are sent at initialization, so they are built from the upstreams before New.
-	s := mcpfold.New(impl, box,
-		mcpfold.WithLimits(o.limits),
-		mcpfold.WithServerOptions(&mcp.ServerOptions{
+	s := mcpocus.New(impl, box,
+		mcpocus.WithLimits(o.limits),
+		mcpocus.WithServerOptions(&mcp.ServerOptions{
 			Logger:       logger,
 			Instructions: buildInstructions(o.instructions, ups, sessions, o.upstreamInstructions),
 			KeepAlive:    o.keepAlive,
