@@ -1,4 +1,4 @@
-# mcpfold — common tasks. Run "make help" for the list.
+# mcpocus — common tasks. Run "make help" for the list.
 
 .DEFAULT_GOAL := check
 .PHONY: help test race fmt vet lint check build docker snapshot site license
@@ -24,11 +24,11 @@ lint: ## Run golangci-lint, as the CI does
 check: vet race ## Check formatting, vet and test with -race: what to run before a commit
 	@test -z "$$(gofmt -l .)" || { echo "not formatted:"; gofmt -l .; exit 1; }
 
-build: ## Build the mcpfold command into ./mcpfold
-	go build -o mcpfold ./cmd/mcpfold
+build: ## Build the mcpocus command into ./mcpocus
+	go build -o mcpocus ./cmd/mcpocus
 
-docker: ## Build the mcpfold Docker image
-	docker build -t mcpfold .
+docker: ## Build the mcpocus Docker image
+	docker build -t mcpocus .
 
 # GoReleaser runs in its image, as you, so dist/ is yours and not root's.
 snapshot: ## Dry-run a release into dist/, nothing published

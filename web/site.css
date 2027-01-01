@@ -1,10 +1,11 @@
-/* mcpfold: a sheet of paper folded small. The page is the paper, the code blocks are the terminal. */
+/* mcpocus: a sheet of paper folded into a top hat. The page is the paper, the code blocks are the terminal. */
 :root {
   --fold: #0f6e64;        /* the hero field */
   --fold-ink: #0b5a52;    /* links on the page */
   --fold-pale: #dff1ee;
   --crease: #e0a43a;      /* the folded corner */
   --ink: #142624;
+  --band: #142624;        /* the hat band */
   --soft: #4c625f;
   --page: #ffffff;
   --shade: #f2f6f5;
@@ -60,7 +61,7 @@ pre .s { color: var(--t-str); }
 .bar a { color: var(--on-fold); text-decoration: none; }
 .bar a:hover, .bar a[aria-current="page"]:not(.mark) { text-decoration: underline; text-underline-offset: 0.35em; }
 .bar .mark { margin-right: auto; display: inline-flex; align-items: center; gap: 0.55rem; font-size: 1.0625rem; font-weight: 700; font-stretch: 112.5%; }
-.bar .mark svg { width: 1.6rem; height: 1.6rem; }
+.bar .mark svg { width: 2rem; height: 2rem; }
 
 /* Hero */
 .hero { background: var(--fold); color: var(--on-fold); padding-bottom: clamp(2.5rem, 6vw, 5rem); }
@@ -72,6 +73,19 @@ pre .s { color: var(--t-str); }
 .hero .lede code { background: var(--night); color: var(--on-fold); }
 .hero .links { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; font-family: var(--display); font-stretch: 92%; font-size: 0.875rem; margin: 1.2rem 0 0; }
 .hero .links a { color: var(--on-fold); }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: 2rem clamp(2rem, 5vw, 4rem); align-items: center; }
+.hat { width: 100%; height: auto; }
+.hat text { font: 600 2.9px var(--display); font-stretch: 75%; fill: #f0c779; }
+@media (prefers-reduced-motion: no-preference) {
+  .spark { transform-box: fill-box; transform-origin: center; animation: spark 0.9s 0.3s ease-out backwards; }
+  @keyframes spark { from { transform: scale(0) rotate(-90deg); } 60% { transform: scale(1.35); } }
+}
+@media (max-width: 62rem) {
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .hat { order: -1; width: 10rem; margin-top: 1rem; }
+  .hero .stage h1 { margin-top: 0; }
+}
 
 .install { display: flex; align-items: stretch; width: fit-content; max-width: 100%; border-radius: 8px; background: var(--night); color: var(--term); font-family: var(--display); font-stretch: 87.5%; font-size: 0.875rem; }
 .install code { font-size: inherit; padding: 0.9rem 0.9rem 0.9rem 1.1rem; overflow-x: auto; white-space: nowrap; }
@@ -104,6 +118,10 @@ pre .s { color: var(--t-str); }
 .principle { background: var(--fold); color: var(--on-fold); }
 .principle h2 { max-width: 20em; margin-bottom: 1.2rem; }
 .principle p { color: var(--on-fold-soft); }
+.limits { display: flex; flex-wrap: wrap; gap: 1.5rem clamp(2rem, 5vw, 4rem); margin: 2rem 0 0; }
+.limits div { display: flex; flex-direction: column-reverse; }
+.limits dt { color: var(--on-fold-soft); font-size: 0.9375rem; }
+.limits dd { margin: 0; font: 700 clamp(1.5rem, 1rem + 1.6vw, 2.1rem)/1.3 var(--display); }
 
 .foot { border-top: 1px solid var(--line); padding-block: 2.5rem 3.5rem; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.5rem clamp(1.5rem, 5vw, 4rem); align-items: end; color: var(--soft); font-size: 0.9375rem; }
 .foot svg { width: 3.5rem; height: auto; }

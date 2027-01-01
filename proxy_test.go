@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package mcpfold_test
+package mcpocus_test
 
 import (
 	"context"
@@ -22,8 +22,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/henomis/mcpfold"
-	"github.com/henomis/mcpfold/sandbox"
+	"github.com/henomis/mcpocus"
+	"github.com/henomis/mcpocus/sandbox"
 )
 
 type weatherOut struct {
@@ -81,7 +81,7 @@ func TestProxy(t *testing.T) {
 func testProxy(t *testing.T, sb sandbox.Sandbox) {
 	ctx := context.Background()
 
-	s := mcpfold.New(&mcp.Implementation{Name: "p", Version: "0"}, sb)
+	s := mcpocus.New(&mcp.Implementation{Name: "p", Version: "0"}, sb)
 	if err := s.AddUpstream(ctx, upstream(t), "up_"); err != nil {
 		t.Fatal(err)
 	}

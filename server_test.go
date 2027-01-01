@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package mcpfold_test
+package mcpocus_test
 
 import (
 	"bytes"
@@ -24,10 +24,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/henomis/mcpfold"
-	"github.com/henomis/mcpfold/sandbox"
-	"github.com/henomis/mcpfold/sandbox/goja"
-	"github.com/henomis/mcpfold/sandbox/quickjs"
+	"github.com/henomis/mcpocus"
+	"github.com/henomis/mcpocus/sandbox"
+	"github.com/henomis/mcpocus/sandbox/goja"
+	"github.com/henomis/mcpocus/sandbox/quickjs"
 )
 
 // backends runs the MCP-level tests against every sandbox, not only the conformance suite.
@@ -41,10 +41,10 @@ type addIn struct {
 func connect(t *testing.T, sb sandbox.Sandbox) *mcp.ClientSession {
 	t.Helper()
 
-	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, sb)
+	s := mcpocus.New(&mcp.Implementation{Name: "test", Version: "0"}, sb)
 	s.Add(
-		mcpfold.NewTool("add", "Add two numbers.", func(_ context.Context, in addIn) (float64, error) { return in.A + in.B, nil }),
-		mcpfold.NewTool("weather", "Weather for a city.", func(_ context.Context, in struct {
+		mcpocus.NewTool("add", "Add two numbers.", func(_ context.Context, in addIn) (float64, error) { return in.A + in.B, nil }),
+		mcpocus.NewTool("weather", "Weather for a city.", func(_ context.Context, in struct {
 			City string `json:"city"`
 		},
 		) (string, error) {
@@ -55,7 +55,7 @@ func connect(t *testing.T, sb sandbox.Sandbox) *mcp.ClientSession {
 	return connectServer(t, s)
 }
 
-func connectServer(t *testing.T, s *mcpfold.Server) *mcp.ClientSession {
+func connectServer(t *testing.T, s *mcpocus.Server) *mcp.ClientSession {
 	t.Helper()
 
 	ctx := context.Background()
@@ -129,9 +129,9 @@ func testServerEndToEnd(t *testing.T, sb sandbox.Sandbox) {
 }
 
 func TestSearchEmptyQuerySaysMore(t *testing.T) {
-	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New())
+	s := mcpocus.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New())
 	for i := range 12 {
-		s.Add(mcpfold.NewTool(fmt.Sprintf("t%d", i), "", func(context.Context, struct{}) (int, error) { return i, nil }))
+		s.Add(mcpocus.NewTool(fmt.Sprintf("t%d", i), "", func(context.Context, struct{}) (int, error) { return i, nil }))
 	}
 
 	cs := connectServer(t, s)
@@ -161,15 +161,15 @@ func TestSearchEmptyQuerySaysMore(t *testing.T) {
 }
 
 func TestSearchNamesSummary(t *testing.T) {
-	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New())
+	s := mcpocus.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New())
 	noop := func(context.Context, struct{}) (int, error) { return 0, nil }
 	s.Add(
-		mcpfold.NewTool("a_line", "Current weather.\r\nMore text.", noop),
-		mcpfold.NewTool("b_sentence", "Current weather. Uses the city name.", noop),
-		mcpfold.NewTool("c_long", strings.Repeat("é", 150), noop),
-		mcpfold.NewTool("d_exact", strings.Repeat("a", 100), noop),
-		mcpfold.NewTool("e_abbrev", "Weather, e.g. rain or wind. Uses the city name.", noop),
-		mcpfold.NewTool("f_lower", "Rome vs. Lima climate. status: soc and more.", noop),
+		mcpocus.NewTool("a_line", "Current weather.\r\nMore text.", noop),
+		mcpocus.NewTool("b_sentence", "Current weather. Uses the city name.", noop),
+		mcpocus.NewTool("c_long", strings.Repeat("é", 150), noop),
+		mcpocus.NewTool("d_exact", strings.Repeat("a", 100), noop),
+		mcpocus.NewTool("e_abbrev", "Weather, e.g. rain or wind. Uses the city name.", noop),
+		mcpocus.NewTool("f_lower", "Rome vs. Lima climate. status: soc and more.", noop),
 	)
 	out, _ := call(t, connectServer(t, s), "search", map[string]any{"query": "", "detail": "names"})
 
@@ -199,8 +199,8 @@ func TestExecuteErrorText(t *testing.T) {
 }
 
 func TestWithServerOptions(t *testing.T) {
-	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New(),
-		mcpfold.WithServerOptions(&mcp.ServerOptions{Instructions: "search first"}))
+	s := mcpocus.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New(),
+		mcpocus.WithServerOptions(&mcp.ServerOptions{Instructions: "search first"}))
 	if got := connectServer(t, s).InitializeResult().Instructions; got != "search first" {
 		t.Errorf("instructions: %q", got)
 	}
@@ -220,9 +220,9 @@ func TestLogging(t *testing.T) {
 		},
 	}))
 
-	s := mcpfold.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New(),
-		mcpfold.WithServerOptions(&mcp.ServerOptions{Logger: logger}),
-		mcpfold.WithLimits(sandbox.Limits{MaxToolCalls: 1}))
+	s := mcpocus.New(&mcp.Implementation{Name: "test", Version: "0"}, goja.New(),
+		mcpocus.WithServerOptions(&mcp.ServerOptions{Logger: logger}),
+		mcpocus.WithLimits(sandbox.Limits{MaxToolCalls: 1}))
 	if err := s.AddUpstream(context.Background(), upstream(t), "up_"); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestToolAnnotations(t *testing.T) {
 			t.Fatalf("%s: missing hints: %+v", tool.Name, a)
 		}
 
-		safe := tool.Name == mcpfold.SearchToolName
+		safe := tool.Name == mcpocus.SearchToolName
 		if a.ReadOnlyHint != safe || a.IdempotentHint != safe || *a.DestructiveHint == safe || *a.OpenWorldHint == safe {
 			t.Errorf("%s: wrong hints: %+v", tool.Name, a)
 		}

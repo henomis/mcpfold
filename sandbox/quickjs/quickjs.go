@@ -41,7 +41,7 @@ import (
 	"github.com/tetratelabs/wazero/api"
 	"github.com/tetratelabs/wazero/experimental"
 
-	"github.com/henomis/mcpfold/sandbox"
+	"github.com/henomis/mcpocus/sandbox"
 )
 
 // Sandbox runs JavaScript in a fresh QuickJS wasm instance per call.
@@ -56,8 +56,8 @@ func New() *Sandbox { return &Sandbox{} }
 var newMu sync.Mutex
 
 const prelude = `(() => {
-	const call = globalThis.__mcpfold_call, log = globalThis.__mcpfold_log;
-	for (const k of ["__mcpfold_call", "__mcpfold_log", "std", "os", "bjson", "print", "scriptArgs",
+	const call = globalThis.__mcpocus_call, log = globalThis.__mcpocus_log;
+	for (const k of ["__mcpocus_call", "__mcpocus_log", "std", "os", "bjson", "print", "scriptArgs",
 		"setTimeout", "clearTimeout", "setInterval", "clearInterval"]) delete globalThis[k];
 	const fmt = a => {
 		if (typeof a === "string") return a;
@@ -121,7 +121,7 @@ func (*Sandbox) Run(
 
 	outBytes, calls := 0, 0
 
-	jsCtx.SetFunc("__mcpfold_log", func(t *qjs.This) (*qjs.Value, error) {
+	jsCtx.SetFunc("__mcpocus_log", func(t *qjs.This) (*qjs.Value, error) {
 		line := t.Args()[0].String()
 
 		outBytes += len(line)
@@ -133,7 +133,7 @@ func (*Sandbox) Run(
 
 		return t.Context().NewUndefined(), nil
 	})
-	jsCtx.SetFunc("__mcpfold_call", toolCall(ctx, bindings, func() error {
+	jsCtx.SetFunc("__mcpocus_call", toolCall(ctx, bindings, func() error {
 		calls++
 		if calls > limits.MaxToolCalls {
 			limitErr := fmt.Errorf("%w: more than %d tool calls", sandbox.ErrLimit, limits.MaxToolCalls)
@@ -233,7 +233,7 @@ func explain(ctx context.Context, err error, mem *cappedMemory, maxMemory int) e
 	}
 }
 
-// toolCall returns __mcpfold_call(name, argsJSON), which runs a binding and answers
+// toolCall returns __mcpocus_call(name, argsJSON), which runs a binding and answers
 // {"ok": result}, {} for no result, or {"error": message}. It calls count first:
 // an error from count fails the call.
 func toolCall(
@@ -288,7 +288,7 @@ func toolCall(
 // emptyDir makes the read-only, empty directory qjs mounts as the guest's "/".
 // shortcut: file permissions do not stop root; do not run the host as root.
 func emptyDir() (string, error) {
-	dir, err := os.MkdirTemp("", "mcpfold-quickjs-")
+	dir, err := os.MkdirTemp("", "mcpocus-quickjs-")
 	if err != nil {
 		return "", err
 	}

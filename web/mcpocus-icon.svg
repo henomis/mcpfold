@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="mcpocus">
+  <title>mcpocus</title>
+  <rect width="64" height="64" rx="15" fill="#0f6e64"/>
+  <path d="M17 15h21l9 9-2 23H19z" fill="#fff"/>
+  <path d="M38 15v9h9z" fill="#e0a43a"/>
+  <path d="M18.4 37h27.5l-.9 10H19z" fill="#142624"/>
+  <rect x="9" y="46" width="46" height="6" rx="3" fill="#fff"/>
+  <path d="M50 7q.9 5.100 6 6-5.100.9-6 6-.9-5.100-6-6 5.100-.9 6-6z" fill="#e0a43a"/>
+</svg>

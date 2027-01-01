@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package mcpfold serves Go tools to an LLM through "code mode": instead of one
+// Package mcpocus serves Go tools to an LLM through "code mode": instead of one
 // MCP tool per function, the server exposes two tools.
 //
 //   - search: find tools by keyword; returns compact TypeScript declarations.
@@ -24,7 +24,7 @@
 //
 // Usage:
 //
-//	s := mcpfold.New(&mcp.Implementation{Name: "demo", Version: "0.1.0"}, quickjs.New())
-//	s.Add(mcpfold.NewTool("add", "Add two numbers.", add))
+//	s := mcpocus.New(&mcp.Implementation{Name: "demo", Version: "0.1.0"}, quickjs.New())
+//	s.Add(mcpocus.NewTool("add", "Add two numbers.", add))
 //	s.Run(ctx, &mcp.StdioTransport{})
-package mcpfold
+package mcpocus

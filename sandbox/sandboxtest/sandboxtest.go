@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/henomis/mcpfold/sandbox"
+	"github.com/henomis/mcpocus/sandbox"
 )
 
 var bindings = map[string]sandbox.Func{
@@ -239,7 +239,7 @@ func testIsolation(t *testing.T, run runFunc) {
 			t.Fatal(err)
 		}
 
-		for _, bad := range slices.Concat(hostNames, []string{"exec", "__mcpfold_call"}) {
+		for _, bad := range slices.Concat(hostNames, []string{"exec", "__mcpocus_call"}) {
 			if strings.Contains(string(res.Value), `"`+bad+`"`) {
 				t.Errorf("global exposes %s: %s", bad, res.Value)
 			}

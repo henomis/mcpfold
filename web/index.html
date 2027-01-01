@@ -3,10 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mcpfold: code mode for MCP in Go</title>
-<meta name="description" content="A hundred tools for the model, two in its context. mcpfold is a Go MCP library: search finds tools, execute runs JavaScript that calls them in a sandbox.">
+<title>mcpocus: code mode for MCP in Go</title>
+<meta name="description" content="A hundred tools for the model, two in its context. mcpocus is a Go MCP library: search finds tools, execute runs JavaScript that calls them in a sandbox.">
 <meta name="theme-color" content="#0f6e64">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6e64'/%3E%3Cpath d='M7 7h12l6 6v12H7z' fill='%23fff'/%3E%3Cpath d='M19 7v6h6z' fill='%23e0a43a'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="mcpocus: code mode for MCP in Go">
+<meta property="og:description" content="Hocus-pocus, for MCP: search finds the tools, execute runs one script that calls them in a sandbox. Only the result goes back to the model.">
+<meta property="og:url" content="https://simonevellei.com/mcpocus/">
+<meta property="og:image" content="https://simonevellei.com/mcpocus/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The mcpocus top hat. A hundred tools for the model, two in its context.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6e64'/%3E%3Cpath d='M8 5h10l6 6-1 13H9z' fill='%23fff'/%3E%3Cpath d='M18 5v6h6z' fill='%23e0a43a'/%3E%3Cpath d='M8.7 18h14.8l-.5 6H9z' fill='%23142624'/%3E%3Crect x='4' y='23' width='24' height='4' rx='2' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..800&family=Schibsted+Grotesk:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
@@ -14,9 +23,12 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="sheet" viewBox="0 0 32 32">
-    <path d="M5 5h15l7 7v15H5z" fill="currentColor"/>
-    <path d="M20 5v7h7z" fill="#e0a43a"/>
+  <symbol id="hat" viewBox="8 5 49 49">
+    <path d="M17 15h21l9 9-2 23H19z" fill="currentColor"/>
+    <path d="M38 15v9h9z" fill="#e0a43a"/>
+    <path d="M18.4 37h27.5l-.9 10H19z" fill="var(--band)"/>
+    <rect x="9" y="46" width="46" height="6" rx="3" fill="currentColor"/>
+    <path d="M50 7q.9 5.1 6 6-5.1.9-6 6-.9-5.1-6-6 5.1-.9 6-6z" fill="#e0a43a"/>
   </symbol>
 </svg>
 <a class="skip" href="#main">Skip to the content</a>
@@ -24,19 +36,31 @@
 <header class="hero">
   <div class="wrap">
     <nav class="bar" aria-label="Site">
-      <a class="mark" href="./" aria-current="page"><svg aria-hidden="true"><use href="#sheet"/></svg>mcpfold</a>
+      <a class="mark" href="./" aria-current="page"><svg aria-hidden="true"><use href="#hat"/></svg>mcpocus</a>
       <a href="docs.html">Guide</a>
-      <a href="https://github.com/henomis/mcpfold">GitHub</a>
+      <a href="https://github.com/henomis/mcpocus">GitHub</a>
     </nav>
 
+    <div class="stage">
+    <div>
     <h1><span class="squeeze">A hundred tools for the model.</span> <span class="spread">Two in its context.</span></h1>
-    <p class="lede">mcpfold is a Go library for MCP servers. It does not send the model one tool for each function. It sends two: <code>search</code> to find tools, and <code>execute</code> to run JavaScript that calls them in a sandbox. Only the result goes back to the model.</p>
+    <p class="lede">mcpocus is a Go library for MCP servers. It does not send the model one tool for each function. It sends two: <code>search</code> to find tools, and <code>execute</code> to run JavaScript that calls them in a sandbox. Only the result goes back to the model.</p>
 
     <div class="install">
-      <code id="install">go get github.com/henomis/mcpfold</code>
+      <code id="install">go get github.com/henomis/mcpocus</code>
       <button type="button" data-copy="install">Copy</button>
     </div>
-    <p class="links"><a href="docs.html">Read the guide</a><a href="https://github.com/henomis/mcpfold">Source on GitHub</a></p>
+    <p class="links"><a href="docs.html">Read the guide</a><a href="https://github.com/henomis/mcpocus">Source on GitHub</a></p>
+    </div>
+    <svg class="hat" viewBox="8 5 49 49" aria-hidden="true">
+      <path d="M17 15h21l9 9-2 23H19z" fill="#fff"/>
+      <path d="M38 15v9h9z" fill="#e0a43a"/>
+      <path d="M18.4 37h27.5l-.9 10H19z" fill="#142624"/>
+      <text x="32.1" y="42.4" text-anchor="middle">search execute</text>
+      <rect x="9" y="46" width="46" height="6" rx="3" fill="#fff"/>
+      <path class="spark" d="M50 7q.9 5.1 6 6-5.1.9-6 6-.9-5.1-6-6 5.1-.9 6-6z" fill="#e0a43a"/>
+    </svg>
+    </div>
   </div>
 </header>
 
@@ -44,19 +68,32 @@
   <section class="band" aria-labelledby="how">
     <div class="wrap">
       <div class="intro">
-        <h2 id="how">How a call goes</h2>
+        <h2 id="how">How the trick is done</h2>
         <p>This is code mode. The model reads short TypeScript types, not long JSON schemas. It calls many tools in one script, and the data between calls never passes through its context.</p>
       </div>
       <ol class="flow">
-        <li><b>The model searches</b>It calls <code>search</code> with a few words, for example <code>weather</code>.</li>
-        <li><b>It gets types</b>mcpfold sends back the TypeScript declarations of the matching tools, at most ten. It can also list the names of every tool.</li>
-        <li><b>It writes a script</b>It calls <code>execute</code> with JavaScript that calls <code>tools.get_weather(...)</code> as often as it needs.</li>
-        <li><b>It reads the result</b>The sandbox runs the script within limits. Only the return value and the logs go back.</li>
+        <li><b>Think of a tool</b>The model calls <code>search</code> with a few words, for example <code>weather</code>.</li>
+        <li><b>The right ones appear</b>mcpocus sends back the TypeScript declarations of the matching tools, at most ten. It can also list the names of every tool.</li>
+        <li><b>One script, many calls</b>The model calls <code>execute</code> with JavaScript that calls <code>tools.get_weather(...)</code> as often as it needs.</li>
+        <li><b>Only the answer comes back</b>The sandbox runs the script within limits. Only the return value and the logs go back.</li>
       </ol>
     </div>
   </section>
 
-  <section class="band band-shade" aria-labelledby="server">
+  <section class="band band-shade" aria-labelledby="name">
+    <div class="wrap">
+      <div class="pair">
+        <h2 id="name">Hocus-pocus, for MCP</h2>
+        <div>
+          <p>Every magician knows the amateur's mistake: emptying the whole trunk onto the stage. Connect a few MCP servers the plain way and every tool's name, description and schema lands in front of the model, before anyone has asked for anything.</p>
+          <p>mcpocus starts with an empty table and two props. <code>search</code> brings out only the tools that match. <code>execute</code> runs one short script, and the messy middle stays behind the curtain. The script does its trick in a locked box: the sandbox below.</p>
+          <p>The name is Mc, like an old Scottish conjuror, and Pocus, like the magic words. MCP hides in plain sight in the first three letters.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="server">
     <div class="wrap">
       <div class="pair">
         <div>
@@ -68,8 +105,8 @@
     City <span class="k">string</span> <span class="s">`json:"city" jsonschema:"city name"`</span>
 }
 
-s := mcpfold.New(&amp;mcp.Implementation{Name: <span class="s">"demo"</span>}, quickjs.New())
-s.Add(mcpfold.NewTool(<span class="s">"get_weather"</span>, <span class="s">"Current weather for a city."</span>,
+s := mcpocus.New(&amp;mcp.Implementation{Name: <span class="s">"demo"</span>}, quickjs.New())
+s.Add(mcpocus.NewTool(<span class="s">"get_weather"</span>, <span class="s">"Current weather for a city."</span>,
     <span class="k">func</span>(ctx context.Context, in weatherInput) (weather, <span class="k">error</span>) {
         <span class="k">return</span> lookup(ctx, in.City)
     }))
@@ -78,7 +115,7 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
     </div>
   </section>
 
-  <section class="band" aria-labelledby="sees">
+  <section class="band band-shade" aria-labelledby="sees">
     <div class="wrap">
       <div class="pair">
         <div>
@@ -100,25 +137,25 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
     </div>
   </section>
 
-  <section class="band band-shade" aria-labelledby="proxy">
+  <section class="band" aria-labelledby="proxy">
     <div class="wrap">
       <div class="pair">
         <div>
-          <h2 id="proxy" style="margin-bottom:1.2rem">Fold a server you already have</h2>
+          <h2 id="proxy" style="margin-bottom:1.2rem">Wrap a server you already have</h2>
           <p>Connect to an upstream MCP server with the go-sdk client. <code>AddUpstream</code> lists its tools and forwards each call. A prefix keeps the names of several upstreams apart.</p>
           <p><a href="docs.html#proxy">Proxy mode in the guide</a></p>
         </div>
 <pre>cs, _ := client.Connect(ctx, &amp;mcp.CommandTransport{Command: cmd}, <span class="k">nil</span>)
 <span class="k">defer</span> cs.Close()
 
-s := mcpfold.New(impl, quickjs.New())
+s := mcpocus.New(impl, quickjs.New())
 s.AddUpstream(ctx, cs, <span class="s">"github_"</span>)
 s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
       </div>
     </div>
   </section>
 
-  <section class="band" aria-labelledby="backends">
+  <section class="band band-shade" aria-labelledby="backends">
     <div class="wrap">
       <div class="intro">
         <h2 id="backends">Pick a sandbox</h2>
@@ -138,16 +175,22 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
 
   <section class="band principle" aria-labelledby="principle">
     <div class="wrap">
-      <h2 id="principle">Tools are the only way out of the sandbox.</h2>
-      <p>A script has no filesystem, network, environment or processes. Every run has a time limit, a limit on tool calls and a limit on output. Cancel the context and the script stops.</p>
+      <h2 id="principle">The locked box</h2>
+      <p>Tools are the only way out of the sandbox. A script has no filesystem, network, environment or processes. Cancel the context and the script stops. Every run has these limits, and you can change them:</p>
+      <dl class="limits">
+        <div><dt>Time</dt><dd>30 s</dd></div>
+        <div><dt>Tool calls</dt><dd>100</dd></div>
+        <div><dt>Output</dt><dd>64 KiB</dd></div>
+        <div><dt>Memory, quickjs only</dt><dd>64 MiB</dd></div>
+      </dl>
     </div>
   </section>
 </main>
 
 <footer class="wrap foot">
-  <svg aria-hidden="true" viewBox="0 0 32 32" style="color:var(--fold)"><use href="#sheet"/></svg>
-  <p>A large API, folded small enough to fit in the model's context.</p>
-  <nav aria-label="Footer"><a href="docs.html">Guide</a><a href="https://github.com/henomis/mcpfold">GitHub</a><a href="https://pkg.go.dev/github.com/henomis/mcpfold">Go reference</a><a href="https://github.com/henomis/mcpfold/issues">Issues</a></nav>
+  <svg aria-hidden="true" viewBox="0 0 49 49" style="color:var(--fold);--band:var(--ink)"><use href="#hat"/></svg>
+  <p>mcpocus: all your tools, up one sleeve.</p>
+  <nav aria-label="Footer"><a href="docs.html">Guide</a><a href="https://github.com/henomis/mcpocus">GitHub</a><a href="https://pkg.go.dev/github.com/henomis/mcpocus">Go reference</a><a href="https://github.com/henomis/mcpocus/issues">Issues</a></nav>
 </footer>
 
 <script>
