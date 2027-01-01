@@ -3,10 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mcpfold guide</title>
-<meta name="description" content="How mcpfold works and how to use it: server mode, proxy mode, sandbox backends, limits, what the model sees, and how to develop it.">
+<title>mcpocus guide</title>
+<meta name="description" content="How mcpocus works and how to use it: server mode, proxy mode, sandbox backends, limits, what the model sees, and how to develop it.">
 <meta name="theme-color" content="#0f6e64">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6e64'/%3E%3Cpath d='M7 7h12l6 6v12H7z' fill='%23fff'/%3E%3Cpath d='M19 7v6h6z' fill='%23e0a43a'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="mcpocus guide">
+<meta property="og:description" content="How mcpocus works and how to use it: server mode, proxy mode, sandbox backends and limits.">
+<meta property="og:url" content="https://simonevellei.com/mcpocus/docs.html">
+<meta property="og:image" content="https://simonevellei.com/mcpocus/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The mcpocus top hat. A hundred tools for the model, two in its context.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6e64'/%3E%3Cpath d='M8 5h10l6 6-1 13H9z' fill='%23fff'/%3E%3Cpath d='M18 5v6h6z' fill='%23e0a43a'/%3E%3Cpath d='M8.7 18h14.8l-.5 6H9z' fill='%23142624'/%3E%3Crect x='4' y='23' width='24' height='4' rx='2' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wdth,wght@75..112.5,300..800&family=Schibsted+Grotesk:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
@@ -14,18 +23,21 @@
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="sheet" viewBox="0 0 32 32">
-    <path d="M5 5h15l7 7v15H5z" fill="currentColor"/>
-    <path d="M20 5v7h7z" fill="#e0a43a"/>
+  <symbol id="hat" viewBox="8 5 49 49">
+    <path d="M17 15h21l9 9-2 23H19z" fill="currentColor"/>
+    <path d="M38 15v9h9z" fill="#e0a43a"/>
+    <path d="M18.4 37h27.5l-.9 10H19z" fill="var(--band)"/>
+    <rect x="9" y="46" width="46" height="6" rx="3" fill="currentColor"/>
+    <path d="M50 7q.9 5.1 6 6-5.1.9-6 6-.9-5.1-6-6 5.1-.9 6-6z" fill="#e0a43a"/>
   </symbol>
 </svg>
 <a class="skip" href="#main">Skip to the content</a>
 
 <header class="guide-top">
   <nav class="wrap bar" aria-label="Site">
-    <a class="mark" href="./"><svg aria-hidden="true"><use href="#sheet"/></svg>mcpfold</a>
+    <a class="mark" href="./"><svg aria-hidden="true"><use href="#hat"/></svg>mcpocus</a>
     <a href="docs.html" aria-current="page">Guide</a>
-    <a href="https://github.com/henomis/mcpfold">GitHub</a>
+    <a href="https://github.com/henomis/mcpocus">GitHub</a>
   </nav>
 </header>
 
@@ -46,7 +58,7 @@
           <li><a href="#server">Server mode</a></li>
           <li><a href="#raw">Tools without types</a></li>
           <li><a href="#proxy">Proxy mode</a></li>
-          <li><a href="#cli">The mcpfold command</a></li>
+          <li><a href="#cli">The mcpocus command</a></li>
           <li><a href="#backends">Sandbox backends</a></li>
           <li><a href="#limits">Limits</a></li>
           <li><a href="#server-options">Server options</a></li>
@@ -69,14 +81,14 @@
 
   <main class="doc" id="main">
     <header>
-      <h1>mcpfold guide</h1>
-      <p>mcpfold serves Go tools to an LLM through code mode. The server exposes two MCP tools. The model finds tools with <code>search</code> and calls them from JavaScript with <code>execute</code>.</p>
+      <h1>mcpocus guide</h1>
+      <p>mcpocus serves Go tools to an LLM through code mode. The server exposes two MCP tools. The model finds tools with <code>search</code> and calls them from JavaScript with <code>execute</code>.</p>
     </header>
 
     <section aria-labelledby="install">
       <h2 id="install">Install</h2>
-      <p>mcpfold is a Go library. It needs Go 1.26 or later.</p>
-<pre>go get github.com/henomis/mcpfold</pre>
+      <p>mcpocus is a Go library. It needs Go 1.26 or later.</p>
+<pre>go get github.com/henomis/mcpocus</pre>
       <p>It uses the official MCP Go SDK, <code>github.com/modelcontextprotocol/go-sdk</code>. You run the server and its transports with that SDK.</p>
     </section>
 
@@ -91,8 +103,8 @@
 
     <span class="s">"github.com/modelcontextprotocol/go-sdk/mcp"</span>
 
-    <span class="s">"github.com/henomis/mcpfold"</span>
-    <span class="s">"github.com/henomis/mcpfold/sandbox/quickjs"</span>
+    <span class="s">"github.com/henomis/mcpocus"</span>
+    <span class="s">"github.com/henomis/mcpocus/sandbox/quickjs"</span>
 )
 
 <span class="k">type</span> addInput <span class="k">struct</span> {
@@ -101,14 +113,14 @@
 }
 
 <span class="k">func</span> main() {
-    s := mcpfold.New(&amp;mcp.Implementation{Name: <span class="s">"demo"</span>, Version: <span class="s">"0.1.0"</span>}, quickjs.New())
-    s.Add(mcpfold.NewTool(<span class="s">"add"</span>, <span class="s">"Add two numbers."</span>,
+    s := mcpocus.New(&amp;mcp.Implementation{Name: <span class="s">"demo"</span>, Version: <span class="s">"0.1.0"</span>}, quickjs.New())
+    s.Add(mcpocus.NewTool(<span class="s">"add"</span>, <span class="s">"Add two numbers."</span>,
         <span class="k">func</span>(_ context.Context, in addInput) (<span class="k">float64</span>, <span class="k">error</span>) { <span class="k">return</span> in.A + in.B, <span class="k">nil</span> }))
     <span class="k">if</span> err := s.Run(context.Background(), &amp;mcp.StdioTransport{}); err != <span class="k">nil</span> {
         log.Fatal(err)
     }
 }</pre>
-      <p>Add the program to your MCP client as a stdio server. The client sees two tools: <code>search</code> and <code>execute</code>. The repository has two programs you can run: <code>examples/server</code> and <code>examples/proxy</code>, plus the <code>mcpfold</code> proxy command in <code>cmd/mcpfold</code>.</p>
+      <p>Add the program to your MCP client as a stdio server. The client sees two tools: <code>search</code> and <code>execute</code>. The repository has two programs you can run: <code>examples/server</code> and <code>examples/proxy</code>, plus the <code>mcpocus</code> proxy command in <code>cmd/mcpocus</code>.</p>
     </section>
 
     <section aria-labelledby="concepts">
@@ -119,14 +131,14 @@
         <li><strong>search</strong> takes keywords and returns TypeScript declarations of the matching tools. TypeScript is shorter than JSON Schema, and models read it well.</li>
         <li><strong>execute</strong> takes a JavaScript function body. The script calls tools as <code>tools.&lt;name&gt;(input)</code>, loops, filters and joins the data. Only the return value and the logs go back to the model.</li>
       </ul>
-      <p>The idea comes from Cloudflare's Code Mode and from the CodeMode transform of FastMCP for Python. mcpfold does the same for Go.</p>
+      <p>The idea comes from Cloudflare's Code Mode and from the CodeMode transform of FastMCP for Python. mcpocus does the same for Go.</p>
       <p>There are two modes. In <a href="#server">server mode</a> you register Go functions. In <a href="#proxy">proxy mode</a> you put code mode in front of MCP servers that exist already. You can mix both in one server.</p>
     </section>
 
     <section aria-labelledby="server">
       <h2 id="server">Server mode</h2>
-      <p><code>mcpfold.New(impl, sandbox, options...)</code> returns a <code>*mcpfold.Server</code>. It embeds <code>*mcp.Server</code>, so you run it as any go-sdk server: <code>Run</code> with a transport, or an HTTP handler of the SDK.</p>
-      <p><code>mcpfold.NewTool(name, description, fn)</code> makes a tool from a typed function:</p>
+      <p><code>mcpocus.New(impl, sandbox, options...)</code> returns a <code>*mcpocus.Server</code>. It embeds <code>*mcp.Server</code>, so you run it as any go-sdk server: <code>Run</code> with a transport, or an HTTP handler of the SDK.</p>
+      <p><code>mcpocus.NewTool(name, description, fn)</code> makes a tool from a typed function:</p>
 <pre><span class="k">func</span>(ctx context.Context, input In) (Out, <span class="k">error</span>)</pre>
       <ul>
         <li>The input and output schemas come from <code>In</code> and <code>Out</code>. Field descriptions come from <code>jsonschema:"..."</code> struct tags.</li>
@@ -140,8 +152,8 @@
 
     <section aria-labelledby="raw">
       <h2 id="raw">Tools without types</h2>
-      <p>When you have no Go types, for example when the schema comes from a file, build a <code>mcpfold.Tool</code> yourself:</p>
-<pre>s.Add(mcpfold.Tool{
+      <p>When you have no Go types, for example when the schema comes from a file, build a <code>mcpocus.Tool</code> yourself:</p>
+<pre>s.Add(mcpocus.Tool{
     Name:        <span class="s">"lookup"</span>,
     Description: <span class="s">"Find a record by id."</span>,
     InputSchema: schema, <span class="c">// *jsonschema.Schema; nil means any input</span>
@@ -155,12 +167,12 @@
     <section aria-labelledby="proxy">
       <h2 id="proxy">Proxy mode</h2>
       <p><code>s.AddUpstream(ctx, cs, prefix)</code> takes a connected <code>*mcp.ClientSession</code>. It lists the tools of the upstream server and registers each one as <code>prefix + name</code>. A call from a script goes to the upstream server.</p>
-<pre>client := mcp.NewClient(&amp;mcp.Implementation{Name: <span class="s">"mcpfold-proxy"</span>, Version: <span class="s">"0.1.0"</span>}, <span class="k">nil</span>)
+<pre>client := mcp.NewClient(&amp;mcp.Implementation{Name: <span class="s">"mcpocus-proxy"</span>, Version: <span class="s">"0.1.0"</span>}, <span class="k">nil</span>)
 cs, err := client.Connect(ctx, &amp;mcp.CommandTransport{Command: exec.Command(<span class="s">"my-server"</span>)}, <span class="k">nil</span>)
 <span class="k">if</span> err != <span class="k">nil</span> { log.Fatal(err) }
 <span class="k">defer</span> cs.Close()
 
-s := mcpfold.New(&amp;mcp.Implementation{Name: <span class="s">"proxy"</span>, Version: <span class="s">"0.1.0"</span>}, quickjs.New())
+s := mcpocus.New(&amp;mcp.Implementation{Name: <span class="s">"proxy"</span>, Version: <span class="s">"0.1.0"</span>}, quickjs.New())
 <span class="k">if</span> err := s.AddUpstream(ctx, cs, <span class="s">""</span>); err != <span class="k">nil</span> { log.Fatal(err) }
 s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
       <ul>
@@ -169,17 +181,17 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
         <li>The result is the structured content of the upstream reply when there is one. Otherwise it is the text. When the text is one JSON value, the script gets the value, not a string.</li>
         <li>An upstream error reaches the script as an <code>Error</code> with the upstream's text.</li>
       </ul>
-      <p>The same proxy as a short program you can copy is in <code>examples/proxy</code>. To run a proxy without writing Go, use <a href="#cli">the mcpfold command</a>.</p>
+      <p>The same proxy as a short program you can copy is in <code>examples/proxy</code>. To run a proxy without writing Go, use <a href="#cli">the mcpocus command</a>.</p>
     </section>
 
     <section aria-labelledby="cli">
-      <h2 id="cli">The mcpfold command</h2>
-      <p><code>mcpfold</code> runs proxy mode from the command line: it connects to one or more MCP servers and serves their tools through <code>search</code> and <code>execute</code>. Download it from the <a href="https://github.com/henomis/mcpfold/releases">releases page</a> (Linux, macOS and Windows; x86_64 and arm64), or install it with Go:</p>
-<pre>go install github.com/henomis/mcpfold/cmd/mcpfold@latest</pre>
+      <h2 id="cli">The mcpocus command</h2>
+      <p><code>mcpocus</code> runs proxy mode from the command line: it connects to one or more MCP servers and serves their tools through <code>search</code> and <code>execute</code>. Download it from the <a href="https://github.com/henomis/mcpocus/releases">releases page</a> (Linux, macOS and Windows; x86_64 and arm64), or install it with Go:</p>
+<pre>go install github.com/henomis/mcpocus/cmd/mcpocus@latest</pre>
       <p>A command after the flags is a stdio upstream, served over stdio:</p>
-<pre>mcpfold npx -y @modelcontextprotocol/server-everything</pre>
+<pre>mcpocus npx -y @modelcontextprotocol/server-everything</pre>
       <p>Each <code>-upstream</code> adds one more, as <code>[prefix=]target</code>. The target is a command (stdio), an <code>http://</code> or <code>https://</code> URL (streamable HTTP), or an <code>sse+http://</code> or <code>sse+https://</code> URL (SSE). The prefix goes before the upstream's tool names, so the names of two upstreams do not clash.</p>
-<pre>mcpfold -upstream <span class="s">'fs_=npx -y @modelcontextprotocol/server-filesystem /tmp'</span> \
+<pre>mcpocus -upstream <span class="s">'fs_=npx -y @modelcontextprotocol/server-filesystem /tmp'</span> \
         -upstream <span class="s">'gh_=https://example.com/mcp'</span> -header <span class="s">'Authorization: Bearer TOKEN'</span> \
         -transport http -addr :8080</pre>
       <div class="table">
@@ -189,11 +201,11 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
             <tr><td>-upstream</td><td></td><td>An upstream, <code>[prefix=]target</code>. Repeatable.</td></tr>
             <tr><td>-prefix</td><td></td><td>Prefix for the tools of the command given after the flags.</td></tr>
             <tr><td>-header</td><td></td><td>A <code>Name: value</code> header sent to every HTTP and SSE upstream, for example a token. Repeatable.</td></tr>
-            <tr><td>-transport</td><td>stdio</td><td>How clients reach mcpfold: <code>stdio</code>, <code>http</code> (streamable HTTP) or <code>sse</code>.</td></tr>
+            <tr><td>-transport</td><td>stdio</td><td>How clients reach mcpocus: <code>stdio</code>, <code>http</code> (streamable HTTP) or <code>sse</code>.</td></tr>
             <tr><td>-addr</td><td>localhost:8080</td><td>Listen address for <code>http</code> and <code>sse</code>.</td></tr>
             <tr><td>-sandbox</td><td>quickjs</td><td>The <a href="#backends">backend</a>: <code>quickjs</code> or <code>goja</code>.</td></tr>
             <tr><td>-timeout, -max-tool-calls, -max-output, -max-memory</td><td>30s, 100, 65536, 67108864</td><td>The <a href="#limits">limits</a> of each execute run.</td></tr>
-            <tr><td>-name</td><td>mcpfold</td><td>Server name shown to clients.</td></tr>
+            <tr><td>-name</td><td>mcpocus</td><td>Server name shown to clients.</td></tr>
             <tr><td>-instructions</td><td></td><td>Text sent to clients at initialization, before the list of upstreams.</td></tr>
             <tr><td>-upstream-instructions</td><td>false</td><td>Also copy each upstream's own instructions into that list.</td></tr>
             <tr><td>-keepalive</td><td>0 (off)</td><td>Ping clients and upstreams at this interval.</td></tr>
@@ -202,17 +214,17 @@ s.Run(ctx, &amp;mcp.StdioTransport{})</pre>
           </tbody>
         </table>
       </div>
-      <p>The instructions mcpfold sends to clients list each upstream with its server name and tool prefix, after the <code>-instructions</code> text, so the model can tell the upstreams apart. An upstream that sends no name is listed as <code>upstream N</code>: its command line and URL are never sent, as they can hold a token. The upstream's own instructions are left out unless you pass <code>-upstream-instructions</code>, because they name the tools without the prefix and can describe features the proxy does not forward.</p>
+      <p>The instructions mcpocus sends to clients list each upstream with its server name and tool prefix, after the <code>-instructions</code> text, so the model can tell the upstreams apart. An upstream that sends no name is listed as <code>upstream N</code>: its command line and URL are never sent, as they can hold a token. The upstream's own instructions are left out unless you pass <code>-upstream-instructions</code>, because they name the tools without the prefix and can describe features the proxy does not forward.</p>
       <p>To try it, add the first command above to your MCP client as a stdio server and ask the model, without naming any tool:</p>
 <pre>Echo back "hello from code mode", then add up the numbers
 from 1 to 10 using only the tool that sums two numbers, one pair at a time.
 Tell me the echo and the total.</pre>
       <p>The model should find the tools with <code>search</code> and do the nine additions in one <code>execute</code> run, so the partial sums never pass through its context. The answer is the echoed message and a total of 55. server-everything needs Node.js 24 or later.</p>
-      <p>The repository's <code>Dockerfile</code> builds an image that runs <code>mcpfold</code>:</p>
-<pre>docker build -t mcpfold .
-docker run -i --rm mcpfold -upstream https://example.com/mcp   <span class="c"># served over stdio</span>
-docker run --rm -p 8080:8080 mcpfold -transport http -addr :8080 -upstream https://example.com/mcp</pre>
-      <p>The image has only <code>mcpfold</code>. A stdio upstream runs inside the container, so build an image <code>FROM</code> it that also has the upstream's command.</p>
+      <p>The repository's <code>Dockerfile</code> builds an image that runs <code>mcpocus</code>:</p>
+<pre>docker build -t mcpocus .
+docker run -i --rm mcpocus -upstream https://example.com/mcp   <span class="c"># served over stdio</span>
+docker run --rm -p 8080:8080 mcpocus -transport http -addr :8080 -upstream https://example.com/mcp</pre>
+      <p>The image has only <code>mcpocus</code>. A stdio upstream runs inside the container, so build an image <code>FROM</code> it that also has the upstream's command.</p>
     </section>
 
     <section aria-labelledby="backends">
@@ -233,7 +245,7 @@ docker run --rm -p 8080:8080 mcpfold -transport http -addr :8080 -upstream https
     <section aria-labelledby="limits">
       <h2 id="limits">Limits</h2>
       <p>Every <code>execute</code> run has limits. Set them with an option:</p>
-<pre>s := mcpfold.New(impl, quickjs.New(), mcpfold.WithLimits(sandbox.Limits{
+<pre>s := mcpocus.New(impl, quickjs.New(), mcpocus.WithLimits(sandbox.Limits{
     Timeout:      10 * time.Second,
     MaxToolCalls: 20,
 }))</pre>
@@ -255,12 +267,12 @@ docker run --rm -p 8080:8080 mcpfold -transport http -addr :8080 -upstream https
     <section aria-labelledby="server-options">
       <h2 id="server-options">Server options</h2>
       <p>The embedded <code>mcp.Server</code> uses the go-sdk defaults. To set instructions, a logger, keepalive pings or any other <code>mcp.ServerOptions</code> field, pass them with an option:</p>
-<pre>s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerOptions{
+<pre>s := mcpocus.New(impl, quickjs.New(), mcpocus.WithServerOptions(&amp;mcp.ServerOptions{
     Instructions: "Call search to find tools, then execute to run them.",
     KeepAlive:    30 * time.Second,
 }))</pre>
       <h3>Logging</h3>
-      <p>Set <code>Logger</code> to see what the model does. The go-sdk logs sessions to it, and mcpfold logs its own records:</p>
+      <p>Set <code>Logger</code> to see what the model does. The go-sdk logs sessions to it, and mcpocus logs its own records:</p>
       <div class="table">
         <table>
           <thead><tr><th>Level</th><th>Message</th><th>Attributes</th></tr></thead>
@@ -276,7 +288,7 @@ docker run --rm -p 8080:8080 mcpfold -transport http -addr :8080 -upstream https
       </div>
       <p>The <code>run</code> field ties the records of one <code>execute</code> run together, and <code>call</code> numbers its tool calls. Script code and tool arguments can hold sensitive data, so they are logged only at Debug level; arguments are cut at 200 bytes. Over stdio, stdout carries the protocol: log to stderr.</p>
 <pre>logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerOptions{Logger: logger}))</pre>
+s := mcpocus.New(impl, quickjs.New(), mcpocus.WithServerOptions(&amp;mcp.ServerOptions{Logger: logger}))</pre>
     </section>
 
     <section aria-labelledby="model">
@@ -304,7 +316,7 @@ s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerO
 
     <section aria-labelledby="types">
       <h2 id="types">Type declarations</h2>
-      <p><code>mcpfold.Declaration(tool)</code> renders a tool as one method of <code>tools</code>. <code>mcpfold.TSType(schema)</code> converts one JSON Schema to a TypeScript type. They cover objects, optional and required fields, arrays, enums, nullable types, <code>oneOf</code> and <code>anyOf</code> as unions, and descriptions as comments. Local <code>$ref</code>s are inlined. A recursive <code>$ref</code> becomes <code>any</code>. A missing schema is <code>any</code>.</p>
+      <p><code>mcpocus.Declaration(tool)</code> renders a tool as one method of <code>tools</code>. <code>mcpocus.TSType(schema)</code> converts one JSON Schema to a TypeScript type. They cover objects, optional and required fields, arrays, enums, nullable types, <code>oneOf</code> and <code>anyOf</code> as unions, and descriptions as comments. Local <code>$ref</code>s are inlined. A recursive <code>$ref</code> becomes <code>any</code>. A missing schema is <code>any</code>.</p>
     </section>
 
     <section aria-labelledby="search">
@@ -342,9 +354,9 @@ s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerO
         <li><code>AddUpstream</code> lists the upstream tools once. When the upstream changes its tools, call <code>AddUpstream</code> again.</li>
         <li>From upstream replies, only text and structured content are kept. Images, audio and resources are dropped.</li>
         <li>Search is a plain substring match. With hundreds of tools, it may rank poorly.</li>
-        <li><code>mcpfold -upstream</code> splits a command on spaces, with no quoting. For arguments with spaces, give the command after the flags.</li>
-        <li><code>mcpfold -header</code> goes to every HTTP and SSE upstream, not to one.</li>
-        <li>The list of upstreams in the instructions is built by the <code>mcpfold</code> command only. With the library, pass your own instructions with <code>WithServerOptions</code>.</li>
+        <li><code>mcpocus -upstream</code> splits a command on spaces, with no quoting. For arguments with spaces, give the command after the flags.</li>
+        <li><code>mcpocus -header</code> goes to every HTTP and SSE upstream, not to one.</li>
+        <li>The list of upstreams in the instructions is built by the <code>mcpocus</code> command only. With the library, pass your own instructions with <code>WithServerOptions</code>.</li>
       </ul>
     </section>
 
@@ -352,20 +364,20 @@ s := mcpfold.New(impl, quickjs.New(), mcpfold.WithServerOptions(&amp;mcp.ServerO
       <h2 id="develop">Develop</h2>
 <pre>make check   <span class="c"># formatting, vet, and the tests with the race detector</span>
 make lint    <span class="c"># golangci-lint, as the CI does</span>
-make build   <span class="c"># the mcpfold command, into ./mcpfold</span>
-make docker  <span class="c"># the mcpfold Docker image</span>
+make build   <span class="c"># the mcpocus command, into ./mcpocus</span>
+make docker  <span class="c"># the mcpocus Docker image</span>
 make snapshot  <span class="c"># dry-run a release into dist/ with GoReleaser (in Docker), nothing published</span>
 make site    <span class="c"># serve this website on http://localhost:8000</span>
 make help    <span class="c"># all targets</span></pre>
-      <p>The CI runs golangci-lint and <code>make check</code> on each push and pull request. The tests include the conformance suite and the escape tests of both backends. The website in <code>web/</code> goes to GitHub Pages on each push to <code>main</code>. Pushing a tag such as <code>v0.1.0</code> releases the <code>mcpfold</code> command with GoReleaser; a tag such as <code>v0.1.0-rc.1</code> is a pre-release.</p>
+      <p>The CI runs golangci-lint and <code>make check</code> on each push and pull request. The tests include the conformance suite and the escape tests of both backends. The website in <code>web/</code> goes to GitHub Pages on each push to <code>main</code>. Pushing a tag such as <code>v0.1.0</code> releases the <code>mcpocus</code> command with GoReleaser; a tag such as <code>v0.1.0-rc.1</code> is a pre-release.</p>
     </section>
   </main>
 </div>
 
 <footer class="wrap foot">
-  <svg aria-hidden="true" viewBox="0 0 32 32" style="color:var(--fold)"><use href="#sheet"/></svg>
-  <p>A large API, folded small enough to fit in the model's context.</p>
-  <nav aria-label="Footer"><a href="./">Home</a><a href="https://github.com/henomis/mcpfold">GitHub</a><a href="https://pkg.go.dev/github.com/henomis/mcpfold">Go reference</a><a href="https://github.com/henomis/mcpfold/issues">Issues</a></nav>
+  <svg aria-hidden="true" viewBox="0 0 49 49" style="color:var(--fold);--band:var(--ink)"><use href="#hat"/></svg>
+  <p>mcpocus: all your tools, up one sleeve.</p>
+  <nav aria-label="Footer"><a href="./">Home</a><a href="https://github.com/henomis/mcpocus">GitHub</a><a href="https://pkg.go.dev/github.com/henomis/mcpocus">Go reference</a><a href="https://github.com/henomis/mcpocus/issues">Issues</a></nav>
 </footer>
 
 <script>
